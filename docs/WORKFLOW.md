@@ -10,7 +10,7 @@ Every project moves through five stages. Each stage produces a specific artifact
 | 3. Build | Code, tests, docs | Claude + Maintainer review | All tasks done, CI green, acceptance criteria demonstrated |
 | 4. Graduate | Public release | Maintainer | The project's repo has README, LICENSE, SECURITY.md, CONTRIBUTING.md, and a first release |
 
-**Where each stage happens.** The idea hub holds Stage 0 only. When an idea reaches `Ready for design`, it moves to its own repository before any design work starts: carry its history over, copy the hard rules (`CLAUDE.md`), this workflow, and `templates/`, and leave a pointer `README.md` in the hub. Stages 1–4 happen in the project's own repository.
+**Where each stage happens.** The idea hub holds Stage 0 only. When an idea reaches `Ready for design`, it moves to its own repository before any design work starts: carry its history over, copy the hard rules (`CLAUDE.md`), this workflow, and `templates/`, and leave a pointer `README.md` in the hub. Stages 1–4 happen in the project's own repository, so the prompts for those stages use paths relative to that repo.
 
 ---
 
@@ -18,11 +18,11 @@ Every project moves through five stages. Each stage produces a specific artifact
 
 **You edit `IDEA.md` directly.** Make the idea your own. Cut what you don't believe in, sharpen the scope, add your own field experience, and fill in "Maintainer notes". When you're done, have Claude stress-test it:
 
-> Read `<project>/IDEA.md` and act as a skeptical principal engineer and a hiring manager for a senior security engineering role. Find (1) the weakest assumptions, (2) scope that is too large for one person over about 3 months for the MVP, (3) anything that already exists that I haven't accounted for, and (4) what would make it stand out more to an expert reviewer. Ask me questions. Don't edit the file yet.
+> Read `IDEA.md` and act as a skeptical principal engineer and a hiring manager for a senior security engineering role. Find (1) the weakest assumptions, (2) scope that is too large for one person over about 3 months for the MVP, (3) anything that already exists that I haven't accounted for, and (4) what would make it stand out more to an expert reviewer. Ask me questions. Don't edit the file yet.
 
 Then:
 
-> Update `<project>/IDEA.md` based on my answers. Set status to `Ready for design`.
+> Update `IDEA.md` based on my answers. Set status to `Ready for design`.
 
 ## Stage 1: Design
 
@@ -39,15 +39,15 @@ The design document is written **one section at a time**, in the order below. Ea
 
 **Prompt to start a section:**
 
-> We're working on `<project>/DESIGN.md`, section §N "<title>". Read `CLAUDE.md`, `<project>/CLAUDE.md`, `<project>/IDEA.md`, and the current `DESIGN.md`. Ask me the questions you need answered for this section, up to about 5, with your recommended answer for each. After I reply, draft the section, log any decisions, and update the document control table.
+> We're working on `DESIGN.md`, section §N "<title>". Read `CLAUDE.md`, `IDEA.md`, and the current `DESIGN.md`. Ask me the questions you need answered for this section, up to about 5, with your recommended answer for each. After I reply, draft the section, log any decisions, and update the document control table.
 
 **Prompt for a significant decision:**
 
-> Write an ADR for "<decision>" in `<project>/docs/adr/` using `templates/ADR_TEMPLATE.md`. Compare at least 3 options against our NFRs, recommend one, and link it from the DESIGN.md Decision Log.
+> Write an ADR for "<decision>" in `docs/adr/` using `templates/ADR_TEMPLATE.md`. Compare at least 3 options against our NFRs, recommend one, and link it from the DESIGN.md Decision Log.
 
 **Prompt for design review (the exit gate):**
 
-> Run a design review of `<project>/DESIGN.md` with the checklist below. For each item, report pass or fail with evidence, and list every remaining `VERIFY:` item. Then play three reviewers (a staff security engineer, an SRE, and an ML engineer) and give each one's top three concerns.
+> Run a design review of `DESIGN.md` with the checklist below. For each item, report pass or fail with evidence, and list every remaining `VERIFY:` item. Then play three reviewers (a staff security engineer, an SRE, and an ML engineer) and give each one's top three concerns.
 
 ### Design review checklist
 
@@ -66,19 +66,19 @@ The design document is written **one section at a time**, in the order below. Ea
 Each spec is one vertical slice of functionality, small enough to build in a few focused sessions. Create it from `templates/spec/`:
 
 ```
-<project>/specs/001-stdio-proxy/
+specs/001-<slug>/
 ├── spec.md    ← WHAT and WHY: user stories, acceptance criteria (EARS format), traced FR/NFR IDs
 ├── plan.md    ← HOW: modules, interfaces, data structures, test approach
 └── tasks.md   ← ordered checklist of small, independently verifiable tasks
 ```
 
-> Create spec `NNN-<slug>` for backlog item "<item>" from `<project>/DESIGN.md` §15. Write `spec.md` first and stop for my review. Acceptance criteria must use EARS syntax and trace to FR/NFR IDs.
+> Create spec `NNN-<slug>` for backlog item "<item>" from `DESIGN.md` §15. Write `spec.md` first and stop for my review. Acceptance criteria must use EARS syntax and trace to FR/NFR IDs.
 
 Then, after review: "Write `plan.md`." Then: "Write `tasks.md`; each task should take under about an hour, and the test comes before the implementation."
 
 ## Stage 3: Build
 
-> Implement `<project>/specs/NNN-<slug>/tasks.md`, task by task. For each task, write the test first, then the implementation, run the tests, and check the box. Stop and ask if the spec is ambiguous or wrong. Don't silently deviate; propose a spec change instead.
+> Implement `specs/NNN-<slug>/tasks.md`, task by task. For each task, write the test first, then the implementation, run the tests, and check the box. Stop and ask if the spec is ambiguous or wrong. Don't silently deviate; propose a spec change instead.
 
 **Keep the docs in sync with the code.** If implementation shows the design was wrong, update the design and spec first, or write an ADR that supersedes the old decision. The docs should always describe the system as it actually is.
 

@@ -12,7 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
-| 0.2.1 | 2026-12-10 | Moved to its own repository; workflow links now point inside this repo. No design content changed |
+| 0.2.1 | 2026-12-10 | Moved to its own repository; workflow links now point inside this repo. Review fixes: provenance (FR-002, spec 009) moved into v0.1 at M4; NFR-004/005/008 traced to specs; settled §5.4 question and `--egress` flag reworded; Windows added to decision 2; IDEA risk R3 carried as Q6 |
 | 0.2 | 2026-12-09 | §1–§2 agreed: Linux + Docker, stdio only; Bulwark runs inside the sandbox; approvals and baselines in a Git catalog repo; no egress by default with a logging sinkhole (decisions 2–5) |
 | 0.1 | 2026-12-09 | Initial skeleton: scope, draft requirements, pipeline, Bulwark handoff design, sandbox design, threat model starters, spec backlog |
 
@@ -72,7 +72,7 @@ Every approval is a human decision, made by reviewing the catalog pull request. 
 
 ## 2. Requirements ✅
 
-### 2.1 Functional requirements (draft)
+### 2.1 Functional requirements
 | ID | Requirement | Priority | Source |
 |---|---|---|---|
 | FR-001 | The system shall resolve a subject to an exact version and a content hash, and refuse to proceed with a version range or a floating tag. | MVP | G1 |
@@ -95,7 +95,7 @@ Every approval is a human decision, made by reviewing the catalog pull request. 
 | FR-016 | An LLM reviewer shall summarize findings and flag suspicious descriptions, as suggestions only, never changing the verdict. | Later | — |
 | FR-019 | Where a run is started with an explicit host allowlist, the sandbox shall forward traffic to those hosts only, and log every connection. | Later | G3 |
 
-### 2.2 Non-functional requirements (draft)
+### 2.2 Non-functional requirements
 | ID | Category | Requirement | Measure |
 |---|---|---|---|
 | NFR-001 | Isolation | No subject code runs outside the sandbox, including during unpacking and static analysis | Test: subject with a malicious install script; host canary untouched |
@@ -205,7 +205,7 @@ Running the subject as `bulwark wrap --mode warn --server-id <subject> -- <exact
 
 **Questions to resolve**
 1. One container with a filesystem snapshot between phases, or two containers?
-2. How is egress logged without real traffic: a sinkhole proxy, or packet capture on an internal network?
+2. Decision 5 settles egress logging with a sinkhole. Does the sinkhole also need packet capture to catch connections to raw IP addresses that skip DNS? (`VERIFY:` against the Docker `--internal` network behavior)
 3. Which typosquat reference list (top-N packages) is used, and how is it kept current?
 
 ---
@@ -214,7 +214,7 @@ Running the subject as `bulwark wrap --mode warn --server-id <subject> -- <exact
 
 ### 6.1 CLI (draft)
 ```
-intake check   <ecosystem>:<name>@<exact-version> [--egress log|none] [--script FILE] [--out DIR]
+intake check   <ecosystem>:<name>@<exact-version> [--allow-host HOST…]  # Later (FR-019); every other attempt goes to the logging sinkhole [--script FILE] [--out DIR]
 intake check   dir:<path>                       # local directory
 intake diff    <run-id> [--against <run-id>]    # default: the subject's baseline
 intake publish <run-id> --catalog DIR          # writes report + bundle into the catalog repo working tree for a PR
@@ -291,8 +291,8 @@ Seed: Go binary + sandbox base image (pinned digest); reusable GitHub Action ("i
 | M1 | Resolver, fetcher, static checks, report | Static report for 5 real packages and 5 lab fixtures |
 | M2 | Sandbox runner (install + run phases) and activity logs | Isolation tests green; install-phase network attempt caught |
 | M3 | Bulwark-in-sandbox observation, verdict rules, diff | Round-trip test with Bulwark `enforce` green |
-| M4 | Handoff bundle, lab corpus, benchmark; **v0.1 release** | Benchmark report published |
-| M5 | Provenance for all MVP ecosystems, signed reports | Bulwark verifies a signed report (with a Bulwark change) |
+| M4 | Handoff bundle, provenance checks (npm, PyPI), lab corpus, benchmark; **v0.1 release** | Benchmark report published |
+| M5 | Signed reports (FR-013) | Bulwark verifies a signed report (with a Bulwark change) |
 
 ## 13. Alternatives considered 📝
 Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplementation; sandbox technology (Docker vs. gVisor vs. microVM); baseline storage (Git vs. state directory); implementation language (Go vs. Python).
@@ -302,31 +302,32 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 ### 14.1 Decision log
 | # | Decision | Rationale | ADR | Date |
 |---|---|---|---|---|
-| 1 | Design started without the Stage 0 stress test, at the maintainer's direction | Maintainer chose to move straight to design; IDEA.md risks R1–R3 are carried into §7 and §14.2 | — | 2026-12-09 |
-| 2 | v0.1 targets Linux + Docker hosts and stdio servers only | Clearest isolation guarantees; remote servers can't be sandboxed. macOS best effort | — | 2026-12-09 |
+| 1 | Design started without the Stage 0 stress test, at the maintainer's direction | Maintainer chose to move straight to design; IDEA.md risks R1–R2 are carried into §7 and §14.2, and R3 (overlap with existing scanners) into §13 and §14.2 | — | 2026-12-09 |
+| 2 | v0.1 targets Linux + Docker hosts and stdio servers only | Clearest isolation guarantees; remote servers can't be sandboxed. macOS and Windows best effort (Docker Desktop runs containers in a VM) | — | 2026-12-09 |
 | 3 | Reuse MCP Bulwark by running `bulwark wrap` inside the sandbox, pinned per Intake release | Fingerprints match Bulwark's exactly, its analyzers come for free, and `tools approve --all --fingerprints` needs no Bulwark change | ADR to write | 2026-12-09 |
 | 4 | Approvals and baselines live in a Git catalog repo; a merged pull request is the approval | Auditable, reviewable, fits CODEOWNERS; Intake never commits or merges itself | ADR to write | 2026-12-09 |
 | 5 | Sandbox has no egress by default; a sinkhole records DNS and TCP attempts | No real traffic leaves, but install-time phone-home attempts are still visible. Allowlisted egress is Later | — | 2026-12-09 |
 
-### 14.2 Open questions (carried from IDEA.md)
+### 14.2 Open questions (Q1–Q4 from IDEA.md)
 - Q1 Language (seeded as Go in §2.3; confirm by ADR)
 - Q2 Docker hardening flags vs. gVisor for v0.1 (Docker is the host requirement either way)
 - Q3 Which provenance formats can be verified today for npm and PyPI (§1.1 `VERIFY:` items)
 - Q4 Report format: custom schema (seeded in §6.2) or an attestation format such as in-toto
-- Q5 How to handle Bulwark's environment-specific `command_digest` (§5.1)
+- Q5 How to handle Bulwark's environment-specific `command_digest` (§5.1); new in the design
+- Q6 Positioning against existing package scanners (IDEA.md risk R3): what Intake adds, and where it should call them instead of reimplementing; settle in §13
 
 ## 15. Spec backlog (draft)
 | Spec | Title | Traces to | Milestone |
 |---|---|---|---|
-| 001 | Repo skeleton, CLI frame, report schema | FR-010, NFR-006 | M1 |
+| 001 | Repo skeleton, CLI frame, report schema | FR-010, NFR-006, NFR-008 | M1 |
 | 002 | Resolver + fetcher with limits | FR-001, NFR-007, T-02, T-03 | M1 |
 | 003 | Static checks (install scripts, dynamic eval, spawning) | FR-003, FR-004 | M1 |
 | 004 | Sandbox runner: install phase, sinkhole, activity logs | FR-005, FR-006, FR-018, NFR-001, NFR-002 | M2 |
 | 005 | Sandbox run phase + scripted client under Bulwark | FR-005, FR-007 | M3 |
-| 006 | Verdict rules + baseline diff | FR-008, FR-009 | M3 |
+| 006 | Verdict rules + baseline diff | FR-008, FR-009, NFR-005 | M3 |
 | 007 | Handoff bundle, catalog publishing, Bulwark round-trip test | FR-011, FR-017, NFR-003 | M4 |
-| 008 | Lab corpus + benchmark | FR-012 | M4 |
-| 009 | Provenance checks (npm, PyPI) | FR-002 | M5 |
+| 008 | Lab corpus + benchmark (including run-time measurement) | FR-012, NFR-004 | M4 |
+| 009 | Provenance checks (npm, PyPI) | FR-002 | M4 |
 
 ## Appendix: References
 - MCP Bulwark design, README, and spec 005 (tools CLI): github.com/1337-llama/Robust-MCP-Bulwark
