@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Ready for design |
 | Theme | Securing AI |
 | Working name | Tool Intake (placeholder; check for collisions before publishing) |
-| Last updated | 2026-12-08 |
+| Last updated | 2026-12-09 |
 
 ## Elevator pitch
 
