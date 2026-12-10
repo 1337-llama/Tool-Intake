@@ -3,8 +3,8 @@
 ## Document control
 | Field | Value |
 |---|---|
-| Status | Draft (seeded; 🌱 = starting material, 📝 = not yet written) |
-| Version | 0.1 |
+| Status | Draft (§1–§2 agreed; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
+| Version | 0.2 |
 | Last updated | 2026-12-09 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,13 +12,14 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 0.2 | 2026-12-09 | §1–§2 agreed: Linux + Docker, stdio only; Bulwark runs inside the sandbox; approvals and baselines in a Git catalog repo; no egress by default with a logging sinkhole (decisions 2–5) |
 | 0.1 | 2026-12-09 | Initial skeleton: scope, draft requirements, pipeline, Bulwark handoff design, sandbox design, threat model starters, spec backlog |
 
 > **How to use this document:** follow [docs/WORKFLOW.md](../docs/WORKFLOW.md) Stage 1. Work through each section's **Questions to resolve** with Claude, replace the seeded material with agreed content, and log decisions in §14. Sections are done in the workflow's order: §1–§2 first, then §3, §4, §7, §5–§6, §8, §9–§11, §12–§15.
 
 ---
 
-## 1. Context and scope 🌱
+## 1. Context and scope ✅
 
 ### 1.1 Background
 - **How MCP servers are distributed.** Most local (stdio) MCP servers are launched straight from a package registry, for example `npx -y <package>` (npm) or `uvx <package>` (PyPI), or as a container image. Without an exact version or digest, each launch can run different code.
@@ -42,7 +43,14 @@
   - MCP registry: whether entries record publisher identity or signatures.
 
 ### 1.2 Scope
-The MVP vets **one stdio MCP server package at a time**, from **npm, PyPI, or a local directory**, on a **Linux host with Docker**. The output is a report for a human reviewer plus a handoff bundle for MCP Bulwark. Container images, Git sources, agent skill bundles, and remote (HTTP) servers are out of scope for v0.1.
+| In scope (v0.1) | Out of scope (v0.1) |
+|---|---|
+| **stdio** MCP servers, one package version per run | Remote (Streamable HTTP) servers: they can't be sandboxed, only probed |
+| Sources: **npm, PyPI, local directory** | Container images, Git sources, agent skill bundles (FR-014, FR-015) |
+| Host: **Linux with Docker** (CI runner or workstation) | macOS and Windows hosts: best effort only, no isolation guarantees, because Docker Desktop runs containers in a VM with different isolation and logging (decision 2) |
+| Output: intake report + Bulwark handoff bundle, committed to a **Git catalog repo**; a merged pull request is the approval (decision 4) | Automatic approval of any verdict |
+
+Every approval is a human decision, made by reviewing the catalog pull request. This matches Bulwark's rule that approval happens only through its CLI, never through MCP.
 
 ### 1.3 Glossary
 | Term | Definition |
@@ -54,16 +62,14 @@ The MVP vets **one stdio MCP server package at a time**, from **npm, PyPI, or a 
 | Verdict | `block`, `review`, or `no-findings`: a deterministic summary of findings. Never "safe" |
 | Intake report | The human-readable and JSON record of one run |
 | Handoff bundle | Files for MCP Bulwark: a fingerprints file for `tools approve --all`, the exact launch command, and suggested policy fragments |
-| Baseline | The last approved intake run for the same package, used for diffs |
+| Baseline | The last approved intake run for the same package (the version on the catalog repo's default branch), used for diffs |
+| Catalog repo | A Git repository holding approved reports and handoff bundles, one directory per package; pull requests are the review and approval step |
+| Sinkhole | A service on the sandbox's internal network that answers DNS and accepts TCP connections, records them, and forwards nothing |
 
-**Questions to resolve**
-1. Is the MVP platform Linux + Docker only, or must it run on macOS (Docker Desktop) too? (Recommendation: Linux + Docker for v0.1, macOS "best effort", because sandbox guarantees differ.)
-2. stdio servers only, or also remote Streamable HTTP servers? (Recommendation: stdio only. Remote servers can't be sandboxed, only probed.)
-3. Is the reviewer always a human, or may a team auto-approve `no-findings` runs? (Recommendation: always human in v0.1, matching Bulwark's "approval only through the CLI" rule.)
 
 ---
 
-## 2. Requirements 🌱
+## 2. Requirements ✅
 
 ### 2.1 Functional requirements (draft)
 | ID | Requirement | Priority | Source |
@@ -73,23 +79,26 @@ The MVP vets **one stdio MCP server package at a time**, from **npm, PyPI, or a 
 | FR-003 | The system shall unpack the subject without executing any of its code and run static checks over install scripts, source files, and manifests. | MVP | G2 |
 | FR-004 | Static checks shall include at least: install-time scripts, network and process-spawning APIs, obfuscation indicators (encoded blobs, dynamic code evaluation), and dependency count and novelty. | MVP | G2 |
 | FR-005 | The system shall install and start the subject inside an isolated sandbox (§5.2) and run a scripted MCP session: `initialize`, list tools, prompts, and resource templates, and sample calls from a per-subject script. | MVP | G3 |
-| FR-006 | The sandbox shall record file writes outside the working directory, processes spawned, and network connection attempts, separately for the install phase and the run phase. | MVP | G3 |
-| FR-007 | The system shall run the subject under `bulwark wrap` inside the sandbox and take tool definitions, fingerprints, and analyzer findings from Bulwark's observation file. | MVP | G2, G5 |
-| FR-008 | The system shall compare a run with the subject's baseline, and report added or removed tools, changed definitions (structural diff), new dependencies, new install scripts, and new network destinations. | MVP | G4 |
+| FR-006 | The sandbox shall record file writes outside the working directory, processes spawned, and DNS lookups and connection attempts (via the sinkhole, §5.2), separately for the install phase and the run phase. | MVP | G3 |
+| FR-007 | The system shall run the subject under `bulwark wrap` inside the sandbox, using the Bulwark version pinned for that Intake release, and take tool, prompt, and resource-template definitions, fingerprints, and analyzer findings from Bulwark's observation file. | MVP | G2, G5 |
+| FR-008 | The system shall compare a run with the subject's baseline from the catalog repo, and report added or removed tools, changed definitions (structural diff), new dependencies, new install scripts, and new network destinations. | MVP | G4 |
 | FR-009 | The system shall compute a verdict (`block` / `review` / `no-findings`) from findings using a versioned, deterministic rule table. | MVP | G2, G3 |
 | FR-010 | The system shall write an intake report in Markdown and JSON, listing every check that ran, every check that was skipped and why, and the verdict. | MVP | G2 |
 | FR-011 | The system shall export a handoff bundle: a fingerprints file accepted by `bulwark tools approve --all --fingerprints`, the exact launch command, and suggested `arg_roles` and Rego `deny` fragments based on observed behavior. | MVP | G5 |
 | FR-012 | The project shall include a lab corpus of benign and malicious (harmless, labeled) packages, and a benchmark command that reports detection and false-positive rates. | MVP | G6 |
+| FR-017 | The system shall write a run's report and handoff bundle into a catalog repo working tree (`<ecosystem>/<name>/<version>/`) ready for a pull request, and shall never commit, push, or merge on its own. | MVP | G4, G5 |
+| FR-018 | By default the sandbox shall have no route to any external network; all DNS and TCP traffic shall reach only the sinkhole. | MVP | G3 |
 | FR-013 | Intake reports shall be signed (Sigstore), and Bulwark shall be able to verify a report before approving. | Later | G5 |
 | FR-014 | The system shall vet container images and Git sources. | Later | — |
 | FR-015 | The system shall vet agent skill bundles (instruction files plus scripts). | Later | — |
 | FR-016 | An LLM reviewer shall summarize findings and flag suspicious descriptions, as suggestions only, never changing the verdict. | Later | — |
+| FR-019 | Where a run is started with an explicit host allowlist, the sandbox shall forward traffic to those hosts only, and log every connection. | Later | G3 |
 
 ### 2.2 Non-functional requirements (draft)
 | ID | Category | Requirement | Measure |
 |---|---|---|---|
 | NFR-001 | Isolation | No subject code runs outside the sandbox, including during unpacking and static analysis | Test: subject with a malicious install script; host canary untouched |
-| NFR-002 | Isolation | No real outbound network traffic from the sandbox unless egress is explicitly enabled for that run | Egress log + host firewall counter in CI |
+| NFR-002 | Isolation | No real outbound network traffic from the sandbox in v0.1 | Sinkhole log + host firewall counter in CI show zero forwarded packets |
 | NFR-003 | Fidelity | Fingerprints in the handoff bundle are byte-identical to what Bulwark computes on the host | Integration test: approve via bundle, then `enforce` shows every tool |
 | NFR-004 | Performance | One intake run (MVP ecosystems, no egress) completes in < 3 minutes on a CI runner | CI timing |
 | NFR-005 | Reproducibility | Two runs on the same subject with the same Intake version give the same static findings and the same verdict | Rerun test |
@@ -98,13 +107,15 @@ The MVP vets **one stdio MCP server package at a time**, from **npm, PyPI, or a 
 | NFR-008 | Terminal safety | Untrusted text in reports is escaped before display | Test with control characters and bidi text |
 
 ### 2.3 Constraints and assumptions
-- Bulwark v0.2.0 or later is installed in the sandbox image (`VERIFY:` the observation file and `--all --fingerprints` formats are stable across Bulwark releases, or pin a Bulwark version per Intake release).
+- **Bulwark is pinned per Intake release** (decision 3): each Intake release names one Bulwark version, installed in the sandbox image by digest. The handoff bundle records that version, so a reviewer knows which Bulwark must load it. `VERIFY:` whether Bulwark treats its observation file and fingerprints-file format as stable interfaces; if not, ask for that commitment.
 - Intake is written in **Go**, matching Bulwark (decided in Bulwark ADR-0003), unless §13 shows a reason not to.
+- Hosts are Linux with Docker Engine; Intake needs permission to start containers, so it runs on a disposable CI runner or a dedicated workstation account.
+- Servers that need the network at runtime can't be fully exercised without egress (FR-019, Later). Their reports say which calls failed for lack of network.
 
 **Questions to resolve**
-1. Should Intake reuse Bulwark by running it in the sandbox (FR-007, recommended: exact fingerprints and analyzers with no code sharing), or should Bulwark export its `canon` and `analyzers` packages as a library?
-2. Is the verdict rule table (FR-009) shipped as data with Intake, or editable per team?
-3. Are the MVP targets in §2.2 right (3 minutes, no egress by default)?
+Still open (not blocking §3–§4; close before the design review):
+1. Is the verdict rule table (FR-009) shipped as data with Intake, or editable per team? (Recommendation: shipped and versioned in v0.1; per-team overrides later, recorded in the report.)
+2. Is 3 minutes per run (NFR-004) the right target?
 
 ---
 
@@ -173,7 +184,7 @@ Running the subject as `bulwark wrap --mode warn --server-id <subject> -- <exact
 ### 5.2 Sandbox (draft)
 - **Runtime:** Docker with `--network none` (default), `--read-only` root filesystem plus a `tmpfs` work directory, `--cap-drop ALL`, `--security-opt no-new-privileges`, a non-root user, and `--pids-limit`, `--memory`, and CPU limits.
 - **Phases:** a fresh container for install, then a snapshot (or a second container from the installed layer) for the run phase, so install-time and run-time activity are logged separately.
-- **Activity logging:** file-system diff of the container layer; process list over time; network attempts captured at a sinkhole (DNS and TCP) inside an internal network when egress logging is enabled. `VERIFY:` the simplest reliable way to log connection attempts with no real egress.
+- **Activity logging:** file-system diff of the container layer; process list over time; DNS lookups and TCP connection attempts captured by the **sinkhole** on a Docker internal network (`--internal`) with no route out (FR-018). `VERIFY:` that an internal network plus the sinkhole as the only resolver captures every attempt, including raw-IP connections.
 - **Stronger isolation later:** gVisor (`runsc`) or microVMs (§13).
 - **Evasion is expected:** a subject can detect the sandbox or wait. Reports state this (NFR-006). Bulwark's runtime pinning and policy remain the second layer.
 
@@ -205,8 +216,8 @@ Running the subject as `bulwark wrap --mode warn --server-id <subject> -- <exact
 intake check   <ecosystem>:<name>@<exact-version> [--egress log|none] [--script FILE] [--out DIR]
 intake check   dir:<path>                       # local directory
 intake diff    <run-id> [--against <run-id>]    # default: the subject's baseline
-intake approve <run-id> --reviewer-role ROLE    # records approval; sets the baseline
-intake export  <run-id> --bulwark DIR           # writes the handoff bundle
+intake publish <run-id> --catalog DIR          # writes report + bundle into the catalog repo working tree for a PR
+intake export  <run-id> --bulwark DIR           # writes the handoff bundle only
 intake bench   [--corpus lab/corpus]            # detection and false-positive rates
 ```
 Exit codes follow Bulwark's convention where possible: 0 success, 1 error, 2 usage, 3 check failed (`block` verdict).
@@ -232,15 +243,15 @@ Exit codes follow Bulwark's convention where possible: 0 success, 1 error, 2 usa
 ### 6.3 Handoff bundle (draft)
 | File | Content | Trust |
 |---|---|---|
-| `fingerprints.json` | The fingerprints file for `bulwark tools approve --all --fingerprints` (`VERIFY:` exact format from Bulwark spec 005) | Written only after `intake approve` |
+| `fingerprints.json` | The fingerprints file for `bulwark tools approve --all --fingerprints` (`VERIFY:` exact format from Bulwark spec 005) | Trusted once the catalog pull request is merged |
 | `launch.txt` | The exact launch command, with the pinned version | Informational |
+| `bulwark-version.txt` | The Bulwark version that produced the fingerprints | Informational |
 | `suggested-config.yaml` | `arg_roles` suggestions per tool (for example a URL argument → `egress_url`) | **Suggestion**: the operator copies it into trusted config |
 | `suggested-deny.rego` | Deny rules derived from observed behavior (for example hosts contacted) | **Suggestion**: reviewed before use |
 | `report.json`, `report.md` | The intake report | — |
 
 **Questions to resolve**
-1. Where do baselines and approvals live: a Git repository (auditable, recommended) or a local state directory?
-2. Should `intake approve` exist at all, or is approval a merged pull request on the catalog repo?
+1. Catalog repo layout and CODEOWNERS conventions: one directory per package version, or per package with a history file?
 
 ---
 
@@ -291,10 +302,14 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 | # | Decision | Rationale | ADR | Date |
 |---|---|---|---|---|
 | 1 | Design started without the Stage 0 stress test, at the maintainer's direction | Maintainer chose to move straight to design; IDEA.md risks R1–R3 are carried into §7 and §14.2 | — | 2026-12-09 |
+| 2 | v0.1 targets Linux + Docker hosts and stdio servers only | Clearest isolation guarantees; remote servers can't be sandboxed. macOS best effort | — | 2026-12-09 |
+| 3 | Reuse MCP Bulwark by running `bulwark wrap` inside the sandbox, pinned per Intake release | Fingerprints match Bulwark's exactly, its analyzers come for free, and `tools approve --all --fingerprints` needs no Bulwark change | ADR to write | 2026-12-09 |
+| 4 | Approvals and baselines live in a Git catalog repo; a merged pull request is the approval | Auditable, reviewable, fits CODEOWNERS; Intake never commits or merges itself | ADR to write | 2026-12-09 |
+| 5 | Sandbox has no egress by default; a sinkhole records DNS and TCP attempts | No real traffic leaves, but install-time phone-home attempts are still visible. Allowlisted egress is Later | — | 2026-12-09 |
 
 ### 14.2 Open questions (carried from IDEA.md)
 - Q1 Language (seeded as Go in §2.3; confirm by ADR)
-- Q2 Sandbox technology for v0.1
+- Q2 Docker hardening flags vs. gVisor for v0.1 (Docker is the host requirement either way)
 - Q3 Which provenance formats can be verified today for npm and PyPI (§1.1 `VERIFY:` items)
 - Q4 Report format: custom schema (seeded in §6.2) or an attestation format such as in-toto
 - Q5 How to handle Bulwark's environment-specific `command_digest` (§5.1)
@@ -305,10 +320,10 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 | 001 | Repo skeleton, CLI frame, report schema | FR-010, NFR-006 | M1 |
 | 002 | Resolver + fetcher with limits | FR-001, NFR-007, T-02, T-03 | M1 |
 | 003 | Static checks (install scripts, dynamic eval, spawning) | FR-003, FR-004 | M1 |
-| 004 | Sandbox runner: install phase + activity logs | FR-005, FR-006, NFR-001, NFR-002 | M2 |
+| 004 | Sandbox runner: install phase, sinkhole, activity logs | FR-005, FR-006, FR-018, NFR-001, NFR-002 | M2 |
 | 005 | Sandbox run phase + scripted client under Bulwark | FR-005, FR-007 | M3 |
 | 006 | Verdict rules + baseline diff | FR-008, FR-009 | M3 |
-| 007 | Handoff bundle + Bulwark round-trip test | FR-011, NFR-003 | M4 |
+| 007 | Handoff bundle, catalog publishing, Bulwark round-trip test | FR-011, FR-017, NFR-003 | M4 |
 | 008 | Lab corpus + benchmark | FR-012 | M4 |
 | 009 | Provenance checks (npm, PyPI) | FR-002 | M5 |
 
