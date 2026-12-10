@@ -6,7 +6,7 @@ Read the root `CLAUDE.md` first. Its hard rules apply here.
 **Stage 0: Idea.** The maintainer is editing `IDEA.md`. Next comes the design (`DESIGN.md`), following `docs/WORKFLOW.md`. **No implementation code yet.**
 
 ## Project context
-Pre-install vetting for AI agent extensions (MCP servers, agent skills, plugin packages): provenance checks, static and sandboxed dynamic inspection, version diffs, and a vetted baseline that MCP Bulwark loads at runtime.
+Pre-install vetting for AI agent extensions (MCP servers, agent skills, plugin packages): provenance checks, static and sandboxed dynamic inspection, version diffs, and a vetted baseline for MCP Bulwark to load at runtime.
 
 ## Domain guardrails
 - **Untrusted code runs only in the sandbox.** No network by default; disposable containers; no host mounts beyond a read-only package directory.

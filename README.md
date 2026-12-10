@@ -1,6 +1,6 @@
 # Tool Intake
 
-> Pre-install vetting for AI agent extensions (MCP servers, agent skills, plugin packages): provenance checks, static and sandboxed dynamic inspection, version diffs, and a vetted baseline that MCP Bulwark loads at runtime.
+> Pre-install vetting for AI agent extensions (MCP servers, agent skills, plugin packages): provenance checks, static and sandboxed dynamic inspection, version diffs, and a vetted baseline for MCP Bulwark to load at runtime.
 
 **Theme:** Securing AI · **Stage:** 0: Idea (proposed; not yet in the build order)
 

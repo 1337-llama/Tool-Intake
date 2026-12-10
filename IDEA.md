@@ -9,19 +9,19 @@
 
 ## Elevator pitch
 
-Tool Intake is **pre-install vetting for AI agent extensions**: MCP servers, agent skills, and plugin packages. Before a tool reaches an agent, Intake checks where it came from, reads what it claims to do, runs it in a sandbox to see what it actually does, and writes a signed intake report. Approved tools leave with a **pin file and a starting policy that MCP Bulwark can load**, so the runtime gateway starts from a vetted baseline instead of trust on first use.
+Tool Intake is **pre-install vetting for AI agent extensions**: MCP servers, agent skills, and plugin packages. Before a tool reaches an agent, Intake checks where it came from, reads what it claims to do, runs it in a sandbox to see what it actually does, and writes an intake report (signed from v0.2). Approved tools leave with a **pin file and a starting policy for MCP Bulwark to load** (`VERIFY:` Bulwark's pin and policy formats; an import path may need a Bulwark change), so the runtime gateway starts from a vetted baseline instead of trust on first use.
 
 ## Problem
 
 - **Agent extensions are a new software supply chain.** Teams install MCP servers and skills from npm, PyPI, container registries, and Git with one command, often with broad file, shell, and network access.
 - **Existing package scanners don't read the agent-facing parts.** Tool descriptions, prompt templates, and skill instruction files are where tool poisoning hides, and general malware scanners treat them as plain text.
-- **Runtime defenses start too late.** A gateway like MCP Bulwark pins a tool the first time it sees it. If the tool was malicious at first sight, the pin records the attack as the baseline.
+- **Runtime approval lacks evidence.** MCP Bulwark hides new tools in `enforce` mode until a reviewer approves them, and pins them automatically in `learn` mode. Either way the pin records whatever the tool looked like at first sight, and the reviewer has little to go on beyond the tool definition.
 - **Install time has its own attack surface.** Install scripts and first-run behavior execute before any tool call is made, so a call-level gateway never sees them.
 
 ## Why now
 
 - Public MCP server registries and skill marketplaces are growing quickly, and most listings carry no provenance. `VERIFY:` current state of the official MCP registry and whether it records publisher identity or signatures.
-- Package ecosystems now offer build provenance that can be checked automatically (for example npm provenance attestations, PyPI Trusted Publishing attestations, Sigstore). `VERIFY:` which of these are generally available and how to verify each.
+- Package ecosystems now offer build provenance that can be checked automatically (for example npm provenance attestations and PyPI attestations from Trusted Publishing, both built on Sigstore). `VERIFY:` which are generally available and how to verify each.
 - Malicious-package campaigns on npm and PyPI are a steady, well-documented trend, and agent tooling is an attractive new target.
 
 ## Target users
@@ -75,14 +75,14 @@ An open intake pipeline and benchmark for agent extensions. Any team can put it 
 2. **Reads the agent-facing surface.** Tool descriptions and prompts get the same scrutiny as code.
 3. **Shows behavior, not only code.** The sandbox run records what the tool actually touched.
 4. **Diffs every update.** Reviewers see what changed since the last approval.
-5. **Hands off to runtime.** The output is directly usable by MCP Bulwark.
+5. **Hands off to runtime.** The output is designed to load into MCP Bulwark.
 
 ## Prior art and differentiation
 
 | Existing tool / approach | What it does well | Gap this project fills |
 |---|---|---|
-| MCP-specific scanners (for example mcp-scan) | Check MCP tool descriptions for poisoning | `VERIFY:` current feature set. Expected gaps: package provenance, sandboxed behavior, version diffing, runtime handoff |
-| Package malware scanners (for example GuardDog, Socket) | Detect malicious npm/PyPI packages | Not aware of the agent-facing surface (tool definitions, prompts, skills) |
+| MCP-specific scanners (for example mcp-scan) | Check MCP tool descriptions for poisoning; may also pin descriptions and run as a proxy | `VERIFY:` current feature set and project name. Expected gaps: package provenance, sandboxed install and run behavior |
+| Package malware scanners (for example GuardDog, Socket) | Detect malicious npm/PyPI packages | `VERIFY:` whether they now analyze the agent-facing surface (tool definitions, prompts, skills) |
 | OpenSSF Package Analysis | Dynamic analysis of packages in a sandbox | General purpose; no MCP tool enumeration or agent-specific checks. **Design reference.** |
 | OpenSSF Scorecard | Project security posture signals | Repository health, not package behavior |
 | MCP Bulwark | Runtime pinning, policy, and audit | Starts at first use. **Intake provides its vetted baseline.** |
