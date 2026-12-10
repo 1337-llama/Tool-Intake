@@ -4,18 +4,19 @@
 | Field | Value |
 |---|---|
 | Status | Draft (§1–§2 agreed; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
-| Version | 0.2 |
-| Last updated | 2026-12-09 |
+| Version | 0.2.1 |
+| Last updated | 2026-12-10 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
 
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 0.2.1 | 2026-12-10 | Moved to its own repository; workflow links now point inside this repo. No design content changed |
 | 0.2 | 2026-12-09 | §1–§2 agreed: Linux + Docker, stdio only; Bulwark runs inside the sandbox; approvals and baselines in a Git catalog repo; no egress by default with a logging sinkhole (decisions 2–5) |
 | 0.1 | 2026-12-09 | Initial skeleton: scope, draft requirements, pipeline, Bulwark handoff design, sandbox design, threat model starters, spec backlog |
 
-> **How to use this document:** follow [docs/WORKFLOW.md](../docs/WORKFLOW.md) Stage 1. Work through each section's **Questions to resolve** with Claude, replace the seeded material with agreed content, and log decisions in §14. Sections are done in the workflow's order: §1–§2 first, then §3, §4, §7, §5–§6, §8, §9–§11, §12–§15.
+> **How to use this document:** follow [docs/WORKFLOW.md](docs/WORKFLOW.md) Stage 1. Work through each section's **Questions to resolve** with Claude, replace the seeded material with agreed content, and log decisions in §14. Sections are done in the workflow's order: §1–§2 first, then §3, §4, §7, §5–§6, §8, §9–§11, §12–§15.
 
 ---
 
