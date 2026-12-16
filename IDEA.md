@@ -5,11 +5,11 @@
 | Status | Ready for design |
 | Theme | Securing AI |
 | Working name | Tool Intake (placeholder; check for collisions before publishing) |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-16 |
 
 ## Elevator pitch
 
-Tool Intake is **pre-install vetting for AI agent extensions**: MCP servers, agent skills, and plugin packages. Before a tool reaches an agent, Intake checks where it came from, reads what it claims to do, runs it in a sandbox to see what it actually does, and writes an intake report (signed from v0.2). Approved tools leave with a **pin file and a starting policy for MCP Bulwark to load** (`VERIFY:` Bulwark's pin and policy formats; an import path may need a Bulwark change), so the runtime gateway starts from a vetted baseline instead of trust on first use.
+Tool Intake is **pre-install vetting for AI agent extensions**: MCP servers, agent skills, and plugin packages. Before a tool reaches an agent, Intake checks where it came from, reads what it claims to do, runs it in a sandbox to see what it actually does, and writes an intake report (signed from v0.2). Approved tools leave with a **pin file and a starting policy for MCP Bulwark to load** (the pins go in through `bulwark tools approve --all --fingerprints`, which needs no Bulwark change; policy is a reviewed suggestion, see DESIGN §6.3), so the runtime gateway starts from a vetted baseline instead of trust on first use.
 
 ## Problem
 
@@ -20,8 +20,8 @@ Tool Intake is **pre-install vetting for AI agent extensions**: MCP servers, age
 
 ## Why now
 
-- Public MCP server registries and skill marketplaces are growing quickly, and most listings carry no provenance. `VERIFY:` current state of the official MCP registry and whether it records publisher identity or signatures.
-- Package ecosystems now offer build provenance that can be checked automatically (for example npm provenance attestations and PyPI attestations from Trusted Publishing, both built on Sigstore). `VERIFY:` which are generally available and how to verify each.
+- Public MCP server registries and skill marketplaces are growing quickly, and most listings carry no provenance. The official MCP registry is still in preview and verifies namespace and package-name ownership only, with no signatures or build provenance ([research note](docs/research/2026-12-verify-sweep.md) §B3).
+- Package ecosystems now offer build provenance that can be checked automatically (for example npm provenance attestations and PyPI attestations from Trusted Publishing, both built on Sigstore). Both are generally available; the verification commands and endpoints are in DESIGN §1.1.
 - Malicious-package campaigns on npm and PyPI are a steady, well-documented trend, and agent tooling is an attractive new target.
 
 ## Target users
@@ -81,8 +81,8 @@ An open intake pipeline and benchmark for agent extensions. Any team can put it 
 
 | Existing tool / approach | What it does well | Gap this project fills |
 |---|---|---|
-| MCP-specific scanners (for example mcp-scan) | Check MCP tool descriptions for poisoning; may also pin descriptions and run as a proxy | `VERIFY:` current feature set and project name. Expected gaps: package provenance, sandboxed install and run behavior |
-| Package malware scanners (for example GuardDog, Socket) | Detect malicious npm/PyPI packages | `VERIFY:` whether they now analyze the agent-facing surface (tool definitions, prompts, skills) |
+| MCP-specific scanners (for example Snyk Agent Scan, formerly mcp-scan) | Scan MCP servers and agent skills found in agent configs for prompt injection, tool poisoning, toxic flows, and malicious skill payloads | Runs stdio servers on the host to read their tools and sends descriptions to a remote API; no package provenance or sandboxed install run ([research note](docs/research/2026-12-verify-sweep.md) §C1) |
+| Package malware scanners (for example GuardDog, Socket) | Detect malicious npm/PyPI packages | GuardDog has no rules for tool definitions, prompts, or skills. `VERIFY:` whether Socket has any agent-surface detection (no primary source found) |
 | OpenSSF Package Analysis | Dynamic analysis of packages in a sandbox | General purpose; no MCP tool enumeration or agent-specific checks. **Design reference.** |
 | OpenSSF Scorecard | Project security posture signals | Repository health, not package behavior |
 | MCP Bulwark | Runtime pinning, policy, and audit | Starts at first use. **Intake provides its vetted baseline.** |
@@ -111,7 +111,7 @@ An open intake pipeline and benchmark for agent extensions. Any team can put it 
 - **R1 Running untrusted code.** The sandbox is the riskiest component. *Mitigation:* no network by default, disposable containers, threat model of the sandbox itself before any code; lab fixtures are harmless by design.
 - **R2 Evasion.** Malicious packages can detect sandboxes or delay behavior. *Mitigation:* document this limit honestly (NG3); diffing and runtime enforcement are separate layers.
 - **R3 Overlap with existing scanners.** *Mitigation:* survey before design and reuse where possible; differentiate on the agent surface and the Bulwark handoff.
-- **Q1** Language: Go (matches MCP Bulwark and may share its analyzers) or Python? `VERIFY:` whether Bulwark's analyzers can be exposed as a library.
+- **Q1** Language: Go (matches MCP Bulwark and may share its analyzers) or Python? Bulwark's analyzers live in Go `internal/` packages and can't be imported from another module, so reuse is by running Bulwark (DESIGN decision 3).
 - **Q2** Sandbox: plain containers for the MVP, or gVisor from the start?
 - **Q3** Which provenance formats can actually be verified today for npm and PyPI?
 - **Q4** Report format: a custom JSON schema, or an existing attestation format (for example in-toto)?
