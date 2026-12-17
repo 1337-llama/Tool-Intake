@@ -3,8 +3,8 @@
 ## Document control
 | Field | Value |
 |---|---|
-| Status | Draft (§1–§2 agreed, §3–§4 drafted; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
-| Version | 0.4.0 |
+| Status | Draft (§1–§2 agreed, §3, §4 and §7 drafted; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
+| Version | 0.5.0 |
 | Last updated | 2026-12-17 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 0.5.0 | 2026-12-17 | §7 drafted: assets, attackers, STRIDE per trust boundary (T-01…T-21, nine new), coverage table, accepted residual risks; T-11 mitigation tested (unprivileged-port sysctl) |
 | 0.4.0 | 2026-12-17 | §4 drafted: system context, five per-run containers (analyzer, sinkhole, install, run, recompute), components, trust boundaries TB-1…TB-7, run sequence; decisions 11–15 settle Q9 and Q10 and the §5.4 container question; new Q11 (dependencies with no network) |
 | 0.3.0 | 2026-12-17 | §3 drafted: actors (CI as a system actor), eight use cases in tables with FR traces, UC-01 sequence diagram; new UC-06 (reject) and UC-07 (apply bundle to Bulwark), UC-08 Later; FR-020 (report records host isolation level); decisions 6–10 |
 | 0.2.3 | 2026-12-16 | ADR-0001 (reuse Bulwark in the sandbox) and ADR-0002 (Git catalog repo) written and linked from decisions 3 and 4; T-12 (subject rewrites Bulwark's observation inside the sandbox) and Q10 added |
@@ -450,20 +451,68 @@ Exit codes follow Bulwark's convention where possible: 0 success, 1 error, 2 usa
 
 ## 7. Security and threat model 🌱
 
-| ID | Component | STRIDE | Threat | Mitigation (draft) |
-|---|---|---|---|---|
-| T-01 | Sandbox | Elevation | Subject escapes the container and reaches the host | Hardened flags (§5.2), non-root, no host mounts except a read-only input directory; gVisor later; run Intake on a disposable CI runner |
-| T-02 | Fetcher / static analyzer | Elevation | Subject code runs during unpacking or analysis (for example archive path traversal, symlinks) | Unpack with path and symlink checks into a scratch directory; never execute or import subject code outside the sandbox |
-| T-03 | Fetcher | Denial of service | Archive bomb, millions of files, huge tool lists | Size, file-count, and depth limits that fail closed with a finding (NFR-007); Bulwark's own listing caps |
-| T-04 | Sandbox | Spoofing | Subject detects the sandbox and behaves well | Accepted and documented (NFR-006); runtime Bulwark enforcement is the second layer |
-| T-05 | Handoff | Tampering | What is installed on the host differs from what was vetted (time-of-check vs. time-of-use) | Exact version + integrity hash in `launch.txt`; Bulwark's `identity.unpinned_package` warning; fingerprints must match at approve time |
-| T-06 | Reporter | Tampering | Tool descriptions inject instructions into a reviewer's terminal or into an LLM summarizer | Escape untrusted text (NFR-008); LLM output never changes the verdict (FR-016) |
-| T-07 | Baseline store | Tampering | Someone edits a baseline to hide a diff | Baselines in Git with review; signed reports later (FR-013) |
-| T-08 | Exporter | Elevation | Suggested policy grants too much | Suggestions only restrict (`deny`) or label (`arg_roles`); they never add `allow` rules |
-| T-09 | Supply chain | Tampering | Compromised Intake dependency or sandbox base image | Pinned dependencies and image digests, SBOM, signed releases (as in Bulwark) |
-| T-10 | Handoff | Tampering | Transitive dependencies differ between sandbox and host: `npx pkg@x.y.z` and `uvx pkg==x.y.z` pin only the top-level package and resolve dependencies at launch | Record the resolved dependency tree in the report; open question Q8 on how the host reproduces it |
-| T-11 | Sinkhole | Elevation / DoS | Subject attacks the sinkhole listener it shares a network namespace with (§5.2 option), or binds its port first | Sinkhole starts first and holds its ports; parses no payload beyond what logging needs; runs as a separate container with only `NET_ADMIN`; limits on connections and log size |
-| T-12 | Sandbox / Bulwark | Tampering | `bulwark wrap` runs the subject with Bulwark's own user ID, so the subject can rewrite Bulwark's observation file: a benign snapshot in the report, while `fingerprints.json` lists the definition the host will later see. The host-side fingerprint match doesn't catch it | Open: §14.2 Q10 (ADR-0001) |
+> Drafted 2026-12-17 against the §4 architecture. Method: STRIDE per trust boundary (§4.4), with each threat traced to a mitigation, a requirement or decision, and a test. Container hardening follows the intent of NIST SP 800-190 (Application Container Security Guide). Awaiting review before it is marked ✅.
+
+### 7.1 Assets
+| ID | Asset | Why it matters |
+|---|---|---|
+| A-1 | The host (CI runner or workstation) and its credentials | Intake needs Docker access, which is root-equivalent on the host |
+| A-2 | Truth of the report | Reviewers approve on what it says |
+| A-3 | Integrity of the handoff bundle (fingerprints, launch command) | It decides which tools Bulwark shows in `enforce` mode |
+| A-4 | The catalog's approval record and baselines | Approvals and diffs depend on it |
+| A-5 | The reviewer's terminal and any LLM that reads the report | Untrusted text reaches both |
+| A-6 | CI availability and the run-time budget (NFR-004) | A subject that hangs Intake blocks the catalog |
+
+### 7.2 Attackers
+| ID | Attacker | Capability | In scope |
+|---|---|---|---|
+| ATK-1 | **Malicious package author** (primary) | Full control of the subject's code, metadata, tool definitions, and run-time behavior; may know Intake's design | Yes |
+| ATK-2 | Compromised registry, mirror, or network path | Serves different bytes or metadata for a name and version | Yes (TB-1) |
+| ATK-3 | Insider with catalog write access | Edits a baseline or bundle outside review | Yes, limited to what forge settings allow (ADR-0002) |
+| ATK-4 | Compromised Intake dependency or base image | Code inside the trusted side | Yes (T-09) |
+| ATK-5 | Container or kernel escape with a zero-day | Breaks the shared-kernel boundary | Accepted residual risk (§7.5) |
+
+### 7.3 Threats
+| ID | Boundary | Component | STRIDE | Threat | Mitigation | Traces / test |
+|---|---|---|---|---|---|---|
+| T-01 | TB-3 | C3/C4 | E | Subject escapes the container and reaches the host | `--cap-drop ALL`, `no-new-privileges`, non-root, no host mounts except read-only inputs, **no Docker socket in any container**; run on a disposable runner; gVisor later (§13) | NFR-001; host canary test |
+| T-02 | TB-2 | C1 | E | Path traversal or symlinks during unpacking write outside the scratch area | Unpacking happens only in C1 (decision 15), with path, symlink, and hard-link checks; C1 has no writable host mount | NFR-001, NFR-007; hostile-archive fixtures |
+| T-03 | TB-2 | C1 | D | Archive bomb, millions of files, deep nesting | Size, count, and depth limits that fail closed with a finding; C1 memory and time limits | NFR-007; fuzz + limit tests |
+| T-04 | TB-3 | C3/C4 | S | Subject detects the sandbox, or delays its behavior | Accepted and documented in every report (NFR-006); Bulwark on the agent host is the second layer | NFR-006; golden report test |
+| T-05 | TB-7 | Handoff | T | Host runs something other than what was vetted | Exact version and integrity in `launch.txt`; Bulwark's `identity.unpinned_package`; host-side fingerprint match (UC-07) | NFR-003; round-trip test |
+| T-06 | TB-6 | Reporter | T | Tool descriptions carry terminal escapes or instructions aimed at a reviewer or an LLM summarizer | Escape untrusted text (NFR-008); LLM output never changes the verdict (FR-016) | NFR-008; control-character and bidi tests |
+| T-07 | TB-6 | Catalog | T | Someone edits a baseline to hide a diff | Branch protection and CODEOWNERS review (ADR-0002); signed reports later (FR-013) | Catalog README settings check |
+| T-08 | TB-6 | Exporter | E | Suggested policy grants too much | Suggestions only restrict (`deny`) or label (`arg_roles`); never `allow` | Exporter unit test |
+| T-09 | — | Supply chain | T | Compromised Intake dependency or image | Pinned dependencies and image digests, SBOM, signed releases (as in Bulwark) | Release checklist |
+| T-10 | TB-7 | Handoff | T | Transitive dependencies differ between sandbox and host | The prefetched lockfile (Q11) is part of the bundle; the report lists the resolved tree | Q8, Q11 |
+| T-11 | TB-4 | C2 | E / D | Subject attacks the sinkhole over loopback, or binds a sinkhole port first | C2 starts first and holds its ports; C2 sets `net.ipv4.ip_unprivileged_port_start=1024` in the shared namespace and listens only below 1024, so a capability-less subject **can't bind them** (Docker's default is 0; tested, research note §D tests 12–13); minimal parsing; connection and log limits | FR-006, FR-018 |
+| T-12 | TB-3 | C4 / Bulwark | T | Subject rewrites Bulwark's observation inside C4 | C4's observation is untrusted; C5 recomputes from the transcript; a mismatch blocks; the bundle uses C5 only (decision 13) | Lab fixture that rewrites `observed.json` must be blocked |
+| T-13 | TB-1 | Fetcher | S / T | A registry, mirror, or path serves different bytes for the same name and version | Official registry URLs only; integrity hash checked before any parsing; registry signature and attestation verified (FR-002); a verification **failure** blocks (§5.4) | FR-001, FR-002 |
+| T-14 | TB-2 | C1 | E | A parser bug in `intake-analyze` is exploited by a crafted file | Contained in C1 (no network, non-root, no writable mounts); output is size-capped, schema-validated JSON; a C1 crash is a finding, not a pass | NFR-007; fuzzing |
+| T-15 | TB-3 | Orchestrator | I | Subject reads host secrets, such as CI tokens in the environment | Containers get an explicit, minimal environment (never the host's); no host mounts beyond read-only inputs; no Docker socket | NFR-001; env-leak fixture with a fake `AKIAEXAMPLE…` canary |
+| T-16 | TB-3 | C3/C4 | D | Fork bomb, memory or disk exhaustion, endless stdout | pids, memory, and CPU limits; `tmpfs` size limits; per-phase timeouts; bounded reads of every stream. `VERIFY:` whether `--storage-opt size` works with the CI runner's storage driver, otherwise a disk-usage watchdog | NFR-004, NFR-007 |
+| T-17 | TB-3 | Activity logs | T / R | Subject forges or erases its own activity records | Logs are collected from outside the subject: `docker diff` through the Engine API, the sinkhole log in C2, process records from the host side (Q12). Nothing the subject can write is trusted | FR-006 |
+| T-18 | TB-5 | C5 | E | Hostile transcript content exploits `intake-replay` or Bulwark in C5 | C5 hardened like C4 with no network; replay serves bytes and parses only JSON-RPC framing; Bulwark is built to handle hostile servers | Fuzz `intake-replay` |
+| T-19 | TB-6 | CI | E | The CI token used to open catalog pull requests is stolen or abused to merge | The token can open pull requests but not merge or push to the default branch; it never enters a container (T-15) | FR-017; catalog README settings |
+| T-20 | TB-6 | Catalog | R | An approver denies having approved | The merged pull request records approver and time; required reviews; signed commits later | ADR-0002 |
+| T-21 | TB-3 | Scripted client | T | The subject behaves well only for the scripted sample calls | Accepted with T-04; the report lists which calls ran; per-subject scripts are reviewed with the catalog request | NFR-006 |
+
+### 7.4 Coverage by trust boundary
+| Boundary | Threats |
+|---|---|
+| TB-1 Registries → Intake | T-13 |
+| TB-2 Intake → C1 | T-02, T-03, T-14 |
+| TB-3 Intake ↔ C3/C4 | T-01, T-04, T-12, T-15, T-16, T-17, T-21 |
+| TB-4 C3/C4 ↔ C2 | T-11 |
+| TB-5 Intake → C5 | T-18 |
+| TB-6 Intake → catalog | T-06, T-07, T-08, T-19, T-20 |
+| TB-7 Catalog → agent host | T-05, T-10 |
+| Supply chain (all) | T-09 |
+
+### 7.5 Accepted residual risks
+- **Shared kernel (ATK-5).** Docker isolation does not stop a kernel exploit. Mitigated only by running Intake on a disposable, otherwise empty runner; gVisor or microVMs are Later (§13).
+- **Evasion (T-04, T-21).** A clean run means "no findings with these checks" (NG3).
+- **Non-Linux hosts.** Isolation is not guaranteed there, and reports say so (FR-020).
 
 ---
 

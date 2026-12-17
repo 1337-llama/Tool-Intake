@@ -158,6 +158,15 @@ No primary source found that describes analysis of MCP tool definitions or skill
 | 10 | `ip route add default via 127.0.0.2` | Refused (`Operation not permitted`); the subject can't change routes or rules |
 | 11 | TCP to `2001:db8::1` | `Address family not supported`: this test host's kernel has no IPv6, so IPv6 is **untested**. On an IPv6 host the namespace has `::1` but no IPv6 default route, so an attempt would fail unseen; the sandbox must either disable IPv6 (`--sysctl net.ipv6.conf.all.disable_ipv6=1`) or mirror the rules with `ip6tables` |
 
+**Port hijack check (2026-12-17):**
+
+| # | Test | Result |
+|---|---|---|
+| 12 | Sinkhole container with Docker defaults; capability-less subject (`--user 65534 --cap-drop ALL`) in its namespace runs `nc -l -p 53` | `net.ipv4.ip_unprivileged_port_start` is **0** (Docker's default), and the subject **bound port 53**. If it wins the race, it could impersonate the sinkhole's DNS listener |
+| 13 | Same, with the sinkhole started with `--sysctl net.ipv4.ip_unprivileged_port_start=1024` | `bind: Permission denied`. The sysctl belongs to the namespace, so the sinkhole's setting applies to every container that joins it |
+
+So the sinkhole sets the sysctl to 1024 and listens only on ports below 1024 (T-11).
+
 - Still untested: IPv6 (above), and behavior under gVisor (`runsc` has its own network stack; `iptables` inside it is a separate question for §13).
 
 **Recommendation (open, for §5.2):** replace the `--internal` network with the shared-namespace sinkhole for v0.1, and make tests 5–11 (plus IPv6 on an IPv6 host) acceptance criteria of spec 004. The threat model gains T-11 (subject attacks the sinkhole over loopback).
