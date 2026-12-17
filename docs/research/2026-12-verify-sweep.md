@@ -146,6 +146,18 @@ No primary source found that describes analysis of MCP tool definitions or skill
 **Findings:**
 - The seeded design (internal network + sinkhole resolver) captures **DNS lookups only**. Raw-IP attempts fail silently inside the subject and are lost. That contradicts FR-006 ("DNS lookups and connection attempts") and UC-04.
 - A shared network namespace with a local `REDIRECT` captures both, with no network interface beyond loopback.
-- Not yet tested: UDP to ports other than 53, IPv6 (`ip6tables` needs the same rules), ICMP, and reading the original destination with `SO_ORIGINAL_DST` in a real sinkhole (the test counted packets, it didn't log destinations).
 
-**Recommendation (open, for §5.2):** replace the `--internal` network with the shared-namespace sinkhole for v0.1, and add those untested cases to spec 004's acceptance criteria. The threat model gains T-11 (subject attacks the sinkhole over loopback).
+**Follow-up run (same day):** a throwaway Python sinkhole (`python:3.13-alpine`) in the same shared-namespace layout, with `nat OUTPUT` rules that leave `127.0.0.0/8` alone and redirect all other TCP to one listener, UDP/53 to a DNS listener, and all other UDP to a third listener. The subject ran with `--cap-drop ALL --security-opt no-new-privileges --user 65534`.
+
+| # | Subject action | Sinkhole saw |
+|---|---|---|
+| 6 | TCP to `203.0.113.7:443` and `198.51.100.9:8080` | Both connections, with the **original destination** read through `SO_ORIGINAL_DST` (`original_dst=203.0.113.7:443`, `…198.51.100.9:8080`) |
+| 7 | UDP datagram to `192.0.2.55:4444` | The datagram (10 bytes). The original destination is **not** recovered by `REDIRECT` for UDP; that needs `IP_RECVORIGDSTADDR` with TPROXY, or a per-packet log rule |
+| 8 | `getaddrinfo("phone-home.example")` | Six DNS queries. The test sinkhole didn't answer, so the subject got `Try again`; a real sinkhole answers with its own address so the follow-up connection is also recorded and tied to the name |
+| 9 | Open a raw ICMP socket | Refused in the subject (`Operation not permitted`, no `CAP_NET_RAW`), so ICMP and hand-built packets aren't possible |
+| 10 | `ip route add default via 127.0.0.2` | Refused (`Operation not permitted`); the subject can't change routes or rules |
+| 11 | TCP to `2001:db8::1` | `Address family not supported`: this test host's kernel has no IPv6, so IPv6 is **untested**. On an IPv6 host the namespace has `::1` but no IPv6 default route, so an attempt would fail unseen; the sandbox must either disable IPv6 (`--sysctl net.ipv6.conf.all.disable_ipv6=1`) or mirror the rules with `ip6tables` |
+
+- Still untested: IPv6 (above), and behavior under gVisor (`runsc` has its own network stack; `iptables` inside it is a separate question for §13).
+
+**Recommendation (open, for §5.2):** replace the `--internal` network with the shared-namespace sinkhole for v0.1, and make tests 5–11 (plus IPv6 on an IPv6 host) acceptance criteria of spec 004. The threat model gains T-11 (subject attacks the sinkhole over loopback).
