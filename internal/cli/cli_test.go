@@ -1,0 +1,49 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func run(args ...string) (int, string, string) {
+	var out, errb bytes.Buffer
+	code := Run(args, strings.NewReader(""), &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+// Verifies: spec 001 AC-1
+func TestUsage(t *testing.T) {
+	if code, _, errs := run(); code != ExitUsage || !strings.Contains(errs, "usage:") {
+		t.Errorf("no args: %d %q", code, errs)
+	}
+	if code, _, _ := run("frobnicate"); code != ExitUsage {
+		t.Errorf("unknown: %d", code)
+	}
+	if code, _, errs := run("check", "npm:x@1.0.0"); code != ExitError || !strings.Contains(errs, "not implemented") {
+		t.Errorf("planned: %d %q", code, errs)
+	}
+}
+
+// Verifies: spec 001 AC-2
+func TestVersion(t *testing.T) {
+	code, out, _ := run("version")
+	if code != ExitOK || !strings.Contains(out, "bulwark 0.2.0") || !strings.Contains(out, "rule-table 1") {
+		t.Errorf("%d %q", code, out)
+	}
+}
+
+// Verifies: spec 001 AC-10
+func TestRender(t *testing.T) {
+	code, out, errs := run("render", "../report/testdata/block.json")
+	if code != ExitOK || !strings.HasPrefix(out, "> **Isolation is not guaranteed") {
+		t.Errorf("valid: %d %q %q", code, out[:min(80, len(out))], errs)
+	}
+	bad := filepath.Join(t.TempDir(), "bad.json")
+	os.WriteFile(bad, []byte(`{"schema_version":1,"verdict":"safe"}`), 0o644)
+	if code, _, errs := run("render", bad); code != ExitError || !strings.Contains(errs, "verdict") {
+		t.Errorf("invalid: %d %q", code, errs)
+	}
+}
