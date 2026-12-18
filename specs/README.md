@@ -5,3 +5,4 @@ One vertical slice per spec, built in the order of DESIGN.md §15. Each has `spe
 | Spec | Title | Status |
 |---|---|---|
 | [001](001-cli-report/spec.md) | CLI frame, report schema v1, run manifest, terminal-safe rendering | Done |
+| [002](002-resolver-fetcher/spec.md) | Resolver and fetcher | Done |
