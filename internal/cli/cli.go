@@ -40,7 +40,7 @@ var commands = map[string]Command{
 }
 
 // planned are documented commands whose spec hasn't landed yet.
-var planned = []string{"publish", "export", "bench"}
+var planned = []string{"bench"}
 
 // Run executes the command line and returns the exit code.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {

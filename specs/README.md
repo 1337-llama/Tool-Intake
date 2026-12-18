@@ -13,3 +13,4 @@ One vertical slice per spec, built in the order of DESIGN.md §15. Each has `spe
 | [007](007-recompute/spec.md) | Recompute (C5), `intake-replay`, observation mismatch check | Done |
 | [008](008-verdict-differ/spec.md) | Verdict rule table v1, differ, and `intake check` | Done |
 | [009](009-provenance/spec.md) | Provenance checks (npm, PyPI) | Done |
+| [010](010-bundle-publish/spec.md) | Handoff bundle, `publish`, `export`, catalog layout, Bulwark round trip | Done |

@@ -25,6 +25,7 @@ import (
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 
+	"github.com/1337-llama/tool-intake/internal/bundle"
 	"github.com/1337-llama/tool-intake/internal/differ"
 	"github.com/1337-llama/tool-intake/internal/engine"
 	"github.com/1337-llama/tool-intake/internal/fetch"
@@ -461,6 +462,12 @@ func (s *state) sandbox(ctx context.Context) {
 	rundir.WriteFile(s.opts.Out, rundir.Fingerprints, s.c5.Fingerprints)
 	rundir.WriteFile(s.opts.Out, rundir.Observed, s.c5.Observed)
 	rundir.WriteFile(s.opts.Out, rundir.Launch, []byte(launchText(eco, s.deps.LockName, launch)))
+	// The rest of the handoff bundle (§6.3): suggestions only (T-08).
+	rundir.WriteFile(s.opts.Out, bundle.BulwarkVersion, bundle.WriteVersion())
+	if cfg, err := bundle.SuggestConfig(s.sid, s.c5.Observed); err == nil {
+		rundir.WriteFile(s.opts.Out, bundle.SuggestedConfig, cfg)
+	}
+	rundir.WriteFile(s.opts.Out, bundle.SuggestedDeny, bundle.SuggestDeny(s.sid, s.runID, sinkhole.InWindow(s.events, s.c4.Start, s.c4.End), s.opts.Script))
 	s.bulwarkFindings()
 }
 
