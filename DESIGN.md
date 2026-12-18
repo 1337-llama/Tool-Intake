@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Status | **Approved** (2026-12-18, by the maintainer, decision 31). §1–§2 agreed in review; §3–§15 drafted and approved without section-by-section review at the maintainer's direction |
-| Version | 1.0.4 |
+| Version | 1.0.5 |
 | Last updated | 2026-12-18 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 1.0.5 | 2026-12-18 | Spec 008 build: rule IDs B1–B5 and R1–R6 with `verdict_reasons` in the report (§5.10, §6.2); run directory layout (§6.3); `intake diff --catalog` (§6.1); `dir:` npm packages go through the sandbox |
 | 1.0.4 | 2026-12-18 | cgroup v2 `VERIFY:` resolved from the CI runner (§5.8). Spec 007 build: `intake-replay` matching rules, C5 gets Bulwark by read-only bind, comparison scope (§5.1); T-12 fixture blocked in the Docker test (§7.3) |
 | 1.0.3 | 2026-12-18 | Spec 006 build: C4 and C5 scratch tmpfs at `/run/intake` (I1 keeps the subject in `/tmp`); Bulwark copied into C3 as root-owned `/opt/intake/bulwark`; its state read with `docker exec` before C4 stops; `tools list` exit 3 accepted (§5.1, §5.12) |
 | 1.0.2 | 2026-12-18 | Spec 005 build: C0's proxy binds the gateway of a per-run internal network; process-polling miss rate measured (§5.8) |
@@ -462,6 +463,8 @@ Shipped as versioned data with each Intake release; the report records the table
 | `review` | Any other high or medium finding; provenance `none`; any diff against the baseline; `analyzer.failed`; a refused dependency (§5.4); the host isolation level is not guaranteed (FR-020) |
 | `no-findings` | Nothing above. The report says "no findings with these checks", never "safe" |
 
+**As built (spec 008).** The table is `internal/verdict/rules.v1.json`, embedded in the binary. Rules are numbered B1–B5 (block) and R1–R6 (review) in the order of the rows above; the report's `verdict_reasons` lists every rule that fired with the finding IDs behind it, block rules first.
+
 ### 5.11 Differ
 Compares C5's output, the lockfile, the static findings, and the sinkhole log with the baseline directory: tools, prompts, and templates added, removed, or changed (structural JSON diff of snapshots); dependencies added or removed; new install scripts; new network destinations; changed publisher identity (§5.3).
 
@@ -486,7 +489,7 @@ Compares C5's output, the lockfile, the static findings, and the sinkhole log wi
 ```
 intake check   <ecosystem>:<name>@<exact-version> [--catalog DIR] [--script FILE] [--out DIR]
 intake check   dir:<path> [--script FILE] [--out DIR]
-intake diff    <run-dir> [--against <run-dir>]   # default: the subject's baseline in --catalog
+intake diff    <run-dir> (--against <run-dir> | --catalog DIR)   # --catalog: the highest other approved version
 intake publish <run-dir> --catalog DIR          # writes report + bundle into the catalog working tree
 intake export  <run-dir> --bulwark DIR          # writes the handoff bundle only
 intake bench   [--corpus lab/corpus]            # detection and false-positive rates, run times
@@ -511,12 +514,13 @@ A JSON Schema ships with each release (`schemas/report.v1.json`); `report.md` is
   "subject": {"ecosystem": "npm", "name": "@example/mcp-notes", "version": "1.4.2", "file": "mcp-notes-1.4.2.tgz", "integrity": "sha512-…"},
   "provenance": {"status": "verified", "signed_by": "https://github.com/example/mcp-notes/.github/workflows/release.yml", "claims_repo": "https://github.com/example/mcp-notes", "match": true},
   "dependencies": {"count": 42, "lockfile": "package-lock.json", "refused": []},
-  "checks_run": ["provenance.npm", "static.install_scripts", "static.dynamic_eval", "sandbox.install", "sandbox.run", "bulwark.analyzers", "integrity.recompute"],
-  "checks_skipped": [{"id": "provenance.pypi", "reason": "not applicable"}],
-  "findings": [{"id": "F-1", "check": "sandbox.net", "phase": "install", "severity": "high", "detail": "TCP connect to 203.0.113.7:443", "evidence": "sinkhole.jsonl#L3"}],
+  "checks_run": ["fetch.integrity", "provenance", "static.analyzer", "sandbox.prefetch", "sandbox.install", "sandbox.run", "integrity.recompute", "bulwark.analyzers", "diff.baseline"],
+  "checks_skipped": [{"id": "static.typosquat", "reason": "no reference list chosen yet"}],
+  "findings": [{"id": "F-1", "check": "install.network", "phase": "install", "severity": "high", "detail": "TCP connect to 203.0.113.7:443", "evidence": "sinkhole.jsonl#L3"}],
   "observed": {"tools": 4, "prompts": 0, "resource_templates": 1, "process_sampling_ms": 20},
   "diff": {"baseline": null},
   "verdict": "block",
+  "verdict_reasons": ["B2: network attempt during install (F-1)"],
   "limits": ["Sandbox-aware or time-delayed behavior may not appear in this run.", "Processes shorter than the sampling interval may be missed.", "IPv6 is disabled in the sandbox."]
 }
 ```
@@ -531,7 +535,9 @@ A JSON Schema ships with each release (`schemas/report.v1.json`); `report.md` is
 | `suggested-config.yaml` | `arg_roles` suggestions per tool (for example a URL argument → `egress_url`) | **Suggestion**: the operator copies it into trusted config |
 | `suggested-deny.rego` | Deny rules derived from observed behavior (for example hosts contacted) | **Suggestion**: reviewed before use |
 | `report.json`, `report.md` | The intake report | — |
-| `evidence/` | `transcript.jsonl`, `sinkhole.jsonl`, `install-fs-diff.json`, `processes.jsonl` | Evidence for reviewers; untrusted content |
+| `observed.json` | Bulwark's observation file from **C5** (snapshots and analyzer findings), which the differ reads | Trusted once merged |
+| `run.json` | The run manifest: phases, timings, images | Informational |
+| `evidence/` | `transcript.jsonl`, `sinkhole.jsonl`, `install-fs-diff.json`, `processes.jsonl`, `static.json`, `prefetch-proxy.jsonl`, and C4's `c4-fingerprints.json` and `c4-observed.json` | Evidence for reviewers; untrusted content |
 
 **Applying a bundle on the host** (UC-07; from Bulwark's code, see §1.1):
 1. Start the server once under `bulwark wrap --mode enforce --server-id ID -- <launch.txt>`. Tools stay hidden; Bulwark records its own observation.

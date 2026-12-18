@@ -79,6 +79,7 @@
       }
     },
     "verdict": {"enum": ["block", "review", "no-findings"]},
+    "verdict_reasons": {"type": "array", "items": {"type": "string"}, "description": "Rules of the rule table that fired, in table order (DESIGN.md §5.10)"},
     "limits": {"type": "array", "items": {"type": "string"}}
   },
   "$defs": {

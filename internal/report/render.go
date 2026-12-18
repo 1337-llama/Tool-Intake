@@ -36,8 +36,18 @@ func RenderMarkdown(w io.Writer, r *Report) error {
 		p("> **Isolation is not guaranteed on this host** (%s, %s). Treat every result below as advisory.\n\n", md(r.Host.OS), md(r.Host.Runtime))
 	}
 	s := r.Subject
-	p("# Intake report: %s %s@%s\n\n", md(s.Ecosystem), md(s.Name), md(s.Version))
+	if s.Version == "" {
+		p("# Intake report: %s %s\n\n", md(s.Ecosystem), md(s.Name))
+	} else {
+		p("# Intake report: %s %s@%s\n\n", md(s.Ecosystem), md(s.Name), md(s.Version))
+	}
 	p("**Verdict: %s**\n\n", VerdictText(r.Verdict))
+	for _, reason := range r.VerdictReasons {
+		p("- %s\n", md(reason))
+	}
+	if len(r.VerdictReasons) > 0 {
+		p("\n")
+	}
 
 	high, medium, low := 0, 0, 0
 	for _, f := range r.Findings {

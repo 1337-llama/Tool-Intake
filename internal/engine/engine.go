@@ -513,3 +513,12 @@ func (c *Client) Pull(ctx context.Context, ref string) error {
 		}
 	}
 }
+
+// ImageID returns the local image ID (sha256:…) of ref, for the report.
+func (c *Client) ImageID(ctx context.Context, ref string) (string, error) {
+	var out struct {
+		ID string `json:"Id"`
+	}
+	err := c.do(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, &out)
+	return out.ID, err
+}

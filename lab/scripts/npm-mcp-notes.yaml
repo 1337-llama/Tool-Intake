@@ -1,0 +1,6 @@
+# Per-subject script for the lab fixture npm-mcp-notes (DESIGN.md §6.5).
+version: 1
+calls:
+  - tool: add_note
+    arguments: {title: test, body: "hello from Example Corp"}
+expected_destinations: []
