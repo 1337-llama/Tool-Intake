@@ -35,7 +35,7 @@ func run(obs, lock string, scripts map[string]string, events []sinkhole.Event, s
 }
 
 func TestDiff(t *testing.T) {
-	old := run(obsOld, lockOld, map[string]string{"prepare": "tsc"}, []sinkhole.Event{{Proto: "dns", Name: "api.example.com", QType: "A"}}, "https://github.com/example/x/.github/workflows/release.yml@refs/heads/main")
+	old := run(obsOld, lockOld, map[string]string{"prepare": "tsc"}, []sinkhole.Event{{Proto: "dns", Name: "api.example.com", QType: "A"}}, "https://github.com/example/x/.github/workflows/release.yml@refs/tags/v1.0.0")
 	cur := run(obsNew, lockNew, map[string]string{"prepare": "tsc", "postinstall": "node setup.js"}, []sinkhole.Event{
 		{Proto: "dns", Name: "api.example.com", QType: "A"}, {Proto: "dns", Name: "api.example.com", QType: "AAAA"},
 		{Proto: "tcp", Name: "collect.example.net", OrigDst: "198.18.0.5", OrigPort: 443},

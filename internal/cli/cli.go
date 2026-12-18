@@ -19,7 +19,7 @@ const (
 )
 
 const usage = `usage:
-  intake check   <ecosystem>:<name>@<exact-version> [--catalog DIR] [--script FILE] [--out DIR]
+  intake check   <ecosystem>:<name>@<exact-version> [--catalog DIR] [--script FILE] [--out DIR] [--trusted-root FILE]
   intake check   dir:<path> [--script FILE] [--out DIR]
   intake diff    <run-dir> (--against <run-dir> | --catalog DIR)
   intake publish <run-dir> --catalog DIR

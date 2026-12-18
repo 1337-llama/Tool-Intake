@@ -37,11 +37,18 @@ func Diff(base, cur *rundir.Run) []report.Change {
 	out = append(out, deps(base, cur)...)
 	out = append(out, scripts(base, cur)...)
 	out = append(out, destinations(base.Events, cur.Events)...)
-	if base.Report != nil && cur.Report != nil && base.Report.Provenance.SignedBy != cur.Report.Provenance.SignedBy {
+	if base.Report != nil && cur.Report != nil && publisher(base.Report.Provenance.SignedBy) != publisher(cur.Report.Provenance.SignedBy) {
 		out = append(out, report.Change{Kind: "changed", Item: "publisher",
 			Detail: fmt.Sprintf("%s → %s", orNone(base.Report.Provenance.SignedBy), orNone(cur.Report.Provenance.SignedBy))})
 	}
 	return out
+}
+
+// publisher is the signing workflow without its ref, which changes with
+// every release tag.
+func publisher(signedBy string) string {
+	p, _, _ := strings.Cut(signedBy, "@")
+	return p
 }
 
 func orNone(s string) string {

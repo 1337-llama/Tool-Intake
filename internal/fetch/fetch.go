@@ -174,6 +174,12 @@ func download(ctx context.Context, cfg Config, u, dir, file string, h hash.Hash,
 	if got := h.Sum(nil); !equal(got, want) {
 		return "", fmt.Errorf("%s: %w", file, ErrIntegrity)
 	}
+	// The sandbox containers run as uid 65534 and get the artifact through
+	// a read-only bind mount, so it must be world-readable (spec 009 found
+	// this on the first registry run; CreateTemp makes 0600 files).
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+		return "", err
+	}
 	final := filepath.Join(dir, safeFileName(file))
 	if err := os.Rename(tmp.Name(), final); err != nil {
 		return "", err
