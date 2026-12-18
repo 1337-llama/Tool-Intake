@@ -1,3 +1,4 @@
 *
 !bin/linux-amd64/intake-analyze
 !bin/linux-amd64/intake-sinkhole
+!bin/linux-amd64/intake-replay

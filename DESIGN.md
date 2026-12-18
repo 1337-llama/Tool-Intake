@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Status | **Approved** (2026-12-18, by the maintainer, decision 31). §1–§2 agreed in review; §3–§15 drafted and approved without section-by-section review at the maintainer's direction |
-| Version | 1.0.3 |
+| Version | 1.0.4 |
 | Last updated | 2026-12-18 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 1.0.4 | 2026-12-18 | Spec 007 build: `intake-replay` matching rules, C5 gets Bulwark by read-only bind, comparison scope (§5.1); T-12 fixture blocked in the Docker test (§7.3) |
 | 1.0.3 | 2026-12-18 | Spec 006 build: C4 and C5 scratch tmpfs at `/run/intake` (I1 keeps the subject in `/tmp`); Bulwark copied into C3 as root-owned `/opt/intake/bulwark`; its state read with `docker exec` before C4 stops; `tools list` exit 3 accepted (§5.1, §5.12) |
 | 1.0.2 | 2026-12-18 | Spec 005 build: C0's proxy binds the gateway of a per-run internal network; process-polling miss rate measured (§5.8) |
 | 1.0.1 | 2026-12-18 | Spec 004 build findings in §5.6: default route needs `src 127.0.0.1` for DNS answers to reach the subject; ICMP refused with `ping_group_range`; IPv6 sysctl only on kernels with IPv6 |
@@ -282,7 +283,7 @@ Every container is created per run, labeled with the run ID, and removed at the 
 | C2 | **Sinkhole** | `intake-tools` | Intake's `intake-sinkhole` | `none`; owns the shared loopback-only namespace | Non-root process with only `NET_ADMIN` (to install its `REDIRECT` rules and route at start) | Record DNS, TCP (with original destination), and UDP attempts from C3 and C4 (decision 12) |
 | C3 | **Install** | Runtime image (`node` or `python`) + pinned Bulwark | Package manager, offline, from the prefetched dependency set | `container:C2` | Non-root, `--cap-drop ALL`, `no-new-privileges`, pids/memory/CPU limits; writable rootfs so `docker diff` records install-time writes | Install phase. Afterwards Intake records `docker diff` and commits the container to a run-local image I1 (decision 14) |
 | C4 | **Run** | I1 | `bulwark wrap --mode warn -- <launch>` | `container:C2` | As C3, plus `--read-only` rootfs and `tmpfs` for the work and Bulwark state directories | Run phase. stdin/stdout attached to Intake's scripted client on the host |
-| C5 | **Recompute** | Runtime image + pinned Bulwark + `intake-replay` | `bulwark wrap -- intake-replay <transcript>` | `none` | As C4 | Recompute fingerprints and analyzer findings from the client's transcript, with no subject code present (decision 13) |
+| C5 | **Recompute** | `intake-tools` (holds `intake-replay`) + pinned Bulwark, bind-mounted read-only | `bulwark wrap -- intake-replay <transcript>` | `none` | As C4 | Recompute fingerprints and analyzer findings from the client's transcript, with no subject code present (decision 13) |
 
 ```mermaid
 flowchart TB
@@ -375,6 +376,8 @@ Running the subject as `bulwark wrap --mode warn --server-id <subject> -- <exact
 **Recompute (decision 13).** C4's observation is evidence only. After the run, C5 starts the same Bulwark binary as `bulwark wrap --mode warn --server-id <subject> -- intake-replay /in/transcript.jsonl`, with no subject code and no network; the scripted client sends the same requests again and `intake-replay` answers from the transcript. Intake then reads `bulwark tools list --json` and the observation from C5. If any item's fingerprint or snapshot differs from C4's, the run gets `integrity.observation_mismatch` (high, `block`). The bundle and report use only C5's output.
 
 **As built (spec 006).** The pinned Bulwark is copied into C3 as root-owned `/opt/intake/bulwark`, so it is part of I1 and the subject can't replace it. Bulwark's state lives on C4's tmpfs, so Intake reads `bulwark tools list --json` and `pins/<id>.observed.json` with `docker exec` as the unprivileged user before closing stdin. `tools list` exits 3 when items need review, which is the normal state before approval and is accepted.
+
+**As built (spec 007).** `intake-replay` answers each request with the server lines that followed the matching recorded request, in order, with the response id rewritten; matching ignores `_meta`, and a late response is sent where it arrived. C5 has no network and gets Bulwark and the transcript as read-only binds. The comparison covers fingerprints, canonical snapshots, findings, duplicates, and limit flags of every kind, and ignores the command digest (it names `intake-replay`) and first-seen times. A divergence in the client's own requests between C4 and C5 is `integrity.replay_diverged` (medium). The T-12 lab fixture, which rewrites the observation inside C4, is caught by the Docker test.
 
 ### 5.2 Resolver and fetcher
 | Ecosystem | Resolve | Integrity |

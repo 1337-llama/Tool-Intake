@@ -85,6 +85,12 @@ func TestValidateRefusals(t *testing.T) {
 	if Validate(Hardened(RoleRun, "run_x", "img", nil, "intake-run_x-prefetch")) == nil {
 		t.Error("run phase joined the prefetch network")
 	}
+	if Validate(Hardened(RoleRecompute, "run_x", "img", nil, "container:sink")) == nil {
+		t.Error("recompute joined the sinkhole namespace (C5 has no network)")
+	}
+	if Validate(Hardened(RoleRecompute, "run_x", "img", nil, "none")) != nil {
+		t.Error("recompute with no network refused")
+	}
 	if Validate(Hardened(RolePrefetch, "run_x", "img", nil, "bridge")) == nil {
 		t.Error("prefetch on the default bridge accepted")
 	}

@@ -93,8 +93,17 @@ func Command(serverID string, launch []string) []string {
 
 // Run executes C4 in the sinkhole's namespace.
 func Run(ctx context.Context, eng Engine, runID string, sk *sandbox.Sinkhole, req Request, cfg Config) (*Result, error) {
-	res := &Result{Launch: req.Launch}
 	c := sandbox.Hardened(sandbox.RoleRun, runID, req.Image, Command(req.ServerID, req.Launch), sk.NetworkMode())
+	res, err := Drive(ctx, eng, c, req, cfg, true)
+	res.Launch = req.Launch
+	return res, err
+}
+
+// Drive starts a prepared run or recompute container under Bulwark, drives
+// the scripted session over its stdio, and reads Bulwark's view with exec
+// before closing stdin. With watch set it records processes.
+func Drive(ctx context.Context, eng Engine, c engine.Config, req Request, cfg Config, watch bool) (*Result, error) {
+	res := &Result{}
 	for i, e := range c.Env {
 		if strings.HasPrefix(e, "HOME=") {
 			c.Env[i] = "HOME=" + sandbox.ScratchDir
@@ -118,11 +127,13 @@ func Run(ctx context.Context, eng Engine, runID string, sk *sandbox.Sinkhole, re
 		return res, err
 	}
 	var w *procwatch.Watcher
-	if dir, err := procwatch.CgroupDir(id); err == nil {
-		w = procwatch.Watch(dir, cfg.Interval)
-		res.Recording = fmt.Sprintf("cgroup polling every %d ms; shorter-lived processes can be missed", cfg.Interval.Milliseconds())
-	} else {
-		res.Recording = "not recorded: " + err.Error()
+	if watch {
+		if dir, err := procwatch.CgroupDir(id); err == nil {
+			w = procwatch.Watch(dir, cfg.Interval)
+			res.Recording = fmt.Sprintf("cgroup polling every %d ms; shorter-lived processes can be missed", cfg.Interval.Milliseconds())
+		} else {
+			res.Recording = "not recorded: " + err.Error()
+		}
 	}
 
 	sctx, cancel := context.WithTimeout(ctx, cfg.Timeout)

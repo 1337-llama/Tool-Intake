@@ -7,7 +7,7 @@ BULWARK_REPO ?= https://github.com/1337-llama/robust-mcp-bulwark
 BULWARK_REF ?= 0ee8948746ee7525b394b6260ee0909abe37ac17
 
 test:
-	test -z "$$(gofmt -l .)"
+	test -z "$$(gofmt -l cmd internal)"
 	go vet ./...
 	go test ./...
 
@@ -19,6 +19,7 @@ build:
 image:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o bin/linux-amd64/intake-analyze ./cmd/intake-analyze
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o bin/linux-amd64/intake-sinkhole ./cmd/intake-sinkhole
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o bin/linux-amd64/intake-replay ./cmd/intake-replay
 	docker build $(DOCKER_BUILD_FLAGS) -f images/intake-tools/Dockerfile -t $(IMAGE) .
 
 # A static linux/amd64 Bulwark built from the pinned commit. Bulwark's

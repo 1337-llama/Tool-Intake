@@ -165,7 +165,7 @@ func Validate(cfg engine.Config) error {
 	}
 	switch {
 	case h.NetworkMode == "none":
-	case strings.HasPrefix(h.NetworkMode, "container:") && role != RoleSinkhole && role != RolePrefetch && len(h.NetworkMode) > len("container:"):
+	case strings.HasPrefix(h.NetworkMode, "container:") && role != RoleSinkhole && role != RolePrefetch && role != RoleRecompute && len(h.NetworkMode) > len("container:"):
 	case role == RolePrefetch && strings.HasPrefix(h.NetworkMode, RunNetworkPrefix) && strings.HasSuffix(h.NetworkMode, "-prefetch"):
 	default:
 		return unsafe("network mode %q", h.NetworkMode)
