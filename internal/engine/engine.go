@@ -32,18 +32,20 @@ var ErrNotFound = errors.New("not found")
 type Client struct {
 	http *http.Client
 	base string
+	dial func(ctx context.Context) (net.Conn, error)
 }
 
 // New connects to the Unix socket at path.
 func New(path string) *Client {
+	dial := func(ctx context.Context) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "unix", path)
+	}
 	tr := &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, "unix", path)
-		},
+		DialContext:  func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
 		MaxIdleConns: 4,
 	}
-	return &Client{http: &http.Client{Transport: tr}, base: "http://docker/" + APIVersion}
+	return &Client{http: &http.Client{Transport: tr}, base: "http://docker/" + APIVersion, dial: dial}
 }
 
 // SocketFromEnv returns the socket path from DOCKER_HOST (unix:// only).

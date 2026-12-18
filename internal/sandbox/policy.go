@@ -27,6 +27,9 @@ const (
 	RolePrefetch  Role = "prefetch"  // C0
 )
 
+// ScratchDir is the writable tmpfs of the run and recompute containers.
+const ScratchDir = "/run/intake"
+
 // RunNetworkPrefix starts the name of every Docker network a run creates;
 // only C0 may join one, and the orchestrator creates it as internal.
 const RunNetworkPrefix = "intake-"
@@ -105,9 +108,14 @@ func Hardened(role Role, runID, image string, cmd []string, network string) engi
 		},
 	}
 	switch role {
-	case RoleAnalyzer, RoleRun, RoleRecompute:
+	case RoleAnalyzer:
 		cfg.HostConfig.ReadonlyRootfs = true
 		cfg.HostConfig.Tmpfs = map[string]string{"/tmp": "rw,noexec,nosuid,nodev,size=64m"}
+	case RoleRun, RoleRecompute:
+		// /tmp holds the installed subject (in I1), so the writable scratch
+		// space, Bulwark's state included, is a separate tmpfs.
+		cfg.HostConfig.ReadonlyRootfs = true
+		cfg.HostConfig.Tmpfs = map[string]string{ScratchDir: "rw,noexec,nosuid,nodev,size=64m"}
 	case RoleSinkhole:
 		cfg.User = "0:0" // drops to 65534 itself after setup (AC-8)
 		cfg.HostConfig.NetworkMode = "none"

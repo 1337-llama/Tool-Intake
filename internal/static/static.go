@@ -46,6 +46,9 @@ type Manifest struct {
 	InstallScripts  map[string]string `json:"install_scripts,omitempty"`
 	Dependencies    []string          `json:"dependencies"`
 	DependencyCount int               `json:"dependency_count"`
+	// Bin is npm "bin" or wheel console_scripts: command name to target.
+	// The run phase picks its launch command from it (spec 006).
+	Bin map[string]string `json:"bin,omitempty"`
 }
 
 var (
@@ -174,12 +177,14 @@ func (a *analyzer) manifest() Manifest {
 			Scripts              map[string]string `json:"scripts"`
 			Dependencies         map[string]string `json:"dependencies"`
 			OptionalDependencies map[string]string `json:"optionalDependencies"`
+			Bin                  json.RawMessage   `json:"bin"`
 		}
 		if err := json.Unmarshal(a.files[p], &pj); err != nil {
 			a.add("static.manifest", "static", report.SeverityMedium, "package.json does not parse: "+err.Error(), p)
 			return m
 		}
 		m.Name, m.Version = pj.Name, pj.Version
+		m.Bin = npmBin(pj.Name, pj.Bin)
 		dir := path.Dir(p)
 		for _, s := range installScripts {
 			cmd, ok := pj.Scripts[s]
@@ -219,7 +224,9 @@ func (a *analyzer) manifest() Manifest {
 		for _, n := range a.order {
 			if path.Base(n) == "METADATA" && strings.HasSuffix(path.Dir(n), ".dist-info") {
 				m.Name, m.Version, m.Dependencies = parseCoreMetadata(a.files[n])
-				break
+			}
+			if path.Base(n) == "entry_points.txt" && strings.HasSuffix(path.Dir(n), ".dist-info") {
+				m.Bin = consoleScripts(a.files[n])
 			}
 		}
 	}
@@ -363,4 +370,59 @@ func KindFor(ecosystem, file string) string {
 		return KindSdist
 	}
 	return ""
+}
+
+// binNameRe limits command names to what is safe as a path element.
+var binNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
+// npmBin reads package.json "bin": a string (named after the package) or
+// an object of name to path.
+func npmBin(pkg string, raw json.RawMessage) map[string]string {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := map[string]string{}
+	var one string
+	if json.Unmarshal(raw, &one) == nil {
+		name := pkg[strings.LastIndex(pkg, "/")+1:]
+		if binNameRe.MatchString(name) && one != "" {
+			out[name] = one
+		}
+	} else {
+		var many map[string]string
+		json.Unmarshal(raw, &many)
+		for k, v := range many {
+			if binNameRe.MatchString(k) && v != "" {
+				out[k] = v
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// consoleScripts reads the [console_scripts] section of entry_points.txt.
+func consoleScripts(b []byte) map[string]string {
+	out := map[string]string{}
+	in := false
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			in = line == "[console_scripts]"
+			continue
+		}
+		if !in || line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if k = strings.TrimSpace(k); ok && binNameRe.MatchString(k) {
+			out[k] = strings.TrimSpace(v)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }

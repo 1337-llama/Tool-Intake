@@ -196,3 +196,17 @@ func TestDeterministicAndParse(t *testing.T) {
 type errFake struct{}
 
 func (errFake) Error() string { return "timeout" }
+
+// Verifies: spec 006 AC-2 (launch candidates come from the manifest)
+func TestManifestBin(t *testing.T) {
+	if got := npmBin("@example/mcp-notes", []byte(`"dist/index.js"`)); got["mcp-notes"] != "dist/index.js" || len(got) != 1 {
+		t.Fatalf("%v", got)
+	}
+	if got := npmBin("x", []byte(`{"a":"a.js","../evil":"b.js","b":""}`)); len(got) != 1 || got["a"] != "a.js" {
+		t.Fatalf("%v", got)
+	}
+	ep := "[console_scripts]\nexample-mcp = example_mcp.server:main\n../x = y:z\n\n[gui_scripts]\ngui = g:m\n"
+	if got := consoleScripts([]byte(ep)); len(got) != 1 || got["example-mcp"] != "example_mcp.server:main" {
+		t.Fatalf("%v", got)
+	}
+}

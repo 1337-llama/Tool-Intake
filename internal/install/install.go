@@ -8,6 +8,8 @@
 package install
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -48,7 +50,15 @@ type Request struct {
 	Sdist     bool
 	Artifact  string // host path of the verified artifact
 	Deps      *prefetch.Result
+	// Bulwark is the host path of the pinned bulwark binary (static,
+	// linux/amd64). It is copied in as root-owned BulwarkPath before the
+	// install, so it is part of I1 and the subject (uid 65534) can't
+	// replace it.
+	Bulwark string
 }
+
+// BulwarkPath is where the run phase finds Bulwark.
+const BulwarkPath = "/opt/intake/bulwark"
 
 // Result is what the install phase observed.
 type Result struct {
@@ -131,6 +141,19 @@ func Run(ctx context.Context, eng sandbox.Engine, runID string, sk *sandbox.Sink
 	if err != nil {
 		return res, fmt.Errorf("install: copy dependency set: %w", err)
 	}
+	if req.Bulwark != "" {
+		b, err := os.ReadFile(req.Bulwark)
+		if err != nil {
+			return res, err
+		}
+		t, err := RootTar([]TarEntry{{Name: "opt/intake/", Dir: true}, {Name: strings.TrimPrefix(BulwarkPath, "/"), Mode: 0o755, Data: b}})
+		if err != nil {
+			return res, err
+		}
+		if err := eng.CopyTo(ctx, id, "/", bytes.NewReader(t)); err != nil {
+			return res, fmt.Errorf("install: copy bulwark: %w", err)
+		}
+	}
 	if req.Ecosystem == prefetch.PyPI {
 		t, err := prefetch.TarFiles(map[string][]byte{"out/" + prefetch.PipLock: req.Deps.Lock})
 		if err != nil {
@@ -173,7 +196,7 @@ func Run(ctx context.Context, eng sandbox.Engine, runID string, sk *sandbox.Sink
 	if err != nil {
 		return res, fmt.Errorf("install: docker diff: %w", err)
 	}
-	res.Writes = OutsideWorkdirs(changes, artifactIn)
+	res.Writes = OutsideWorkdirs(changes, artifactIn, path.Dir(BulwarkPath))
 	if res.ExitCode == 0 && !res.TimedOut {
 		img, err := eng.Commit(ctx, id, map[string]string{sandbox.LabelRun: runID, sandbox.LabelRole: "install-image"})
 		if err != nil {
@@ -275,4 +298,36 @@ func Findings(res *Result, events []sinkhole.Event) []report.Finding {
 		add("install.process", report.SeverityLow, "process during install: "+p.Comm, cmd)
 	}
 	return fs
+}
+
+// TarEntry is one entry of RootTar.
+type TarEntry struct {
+	Name string
+	Dir  bool
+	Mode int64
+	Data []byte
+}
+
+// RootTar builds a tar of root-owned entries (directories 0755).
+func RootTar(entries []TarEntry) ([]byte, error) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for _, e := range entries {
+		h := &tar.Header{Name: e.Name, Mode: e.Mode, Size: int64(len(e.Data)), Typeflag: tar.TypeReg, ModTime: time.Unix(0, 0)}
+		if e.Dir {
+			h.Typeflag, h.Mode, h.Size = tar.TypeDir, 0o755, 0
+		}
+		if err := tw.WriteHeader(h); err != nil {
+			return nil, err
+		}
+		if !e.Dir {
+			if _, err := tw.Write(e.Data); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
