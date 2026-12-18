@@ -358,3 +358,110 @@ func (c *Client) RemoveImage(ctx context.Context, id string) error {
 	}
 	return err
 }
+
+// NetworkCreate creates a bridge network. An internal network has no route
+// off the host; containers on it reach only each other and the gateway.
+func (c *Client) NetworkCreate(ctx context.Context, name string, internal bool, labels map[string]string) (string, error) {
+	in := map[string]any{"Name": name, "Driver": "bridge", "Internal": internal, "Labels": labels, "CheckDuplicate": true}
+	var out struct{ Id string }
+	if err := c.do(ctx, http.MethodPost, "/networks/create", nil, in, &out); err != nil {
+		return "", err
+	}
+	return out.Id, nil
+}
+
+// NetworkGateway returns the IPv4 gateway of a network: the host's address
+// on that bridge.
+func (c *Client) NetworkGateway(ctx context.Context, id string) (string, error) {
+	var out struct {
+		IPAM struct{ Config []struct{ Gateway string } }
+	}
+	if err := c.do(ctx, http.MethodGet, "/networks/"+url.PathEscape(id), nil, nil, &out); err != nil {
+		return "", err
+	}
+	for _, cfg := range out.IPAM.Config {
+		if cfg.Gateway != "" && !strings.Contains(cfg.Gateway, ":") {
+			return cfg.Gateway, nil
+		}
+	}
+	return "", errors.New("docker engine: network has no IPv4 gateway")
+}
+
+// Networks lists networks that carry label.
+func (c *Client) Networks(ctx context.Context, label string) ([]Summary, error) {
+	f, _ := json.Marshal(map[string][]string{"label": {label}})
+	var out []Summary
+	err := c.do(ctx, http.MethodGet, "/networks", url.Values{"filters": {string(f)}}, nil, &out)
+	return out, err
+}
+
+// NetworkRemove removes a network.
+func (c *Client) NetworkRemove(ctx context.Context, id string) error {
+	err := c.do(ctx, http.MethodDelete, "/networks/"+url.PathEscape(id), nil, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// CopyFrom writes a tar of path inside the container to w, refusing more
+// than max bytes. The tar is never extracted on the host.
+func (c *Client) CopyFrom(ctx context.Context, id, path string, w io.Writer, max int64) (int64, error) {
+	resp, err := c.raw(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/archive", url.Values{"path": {path}}, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	n, err := io.Copy(w, io.LimitReader(resp.Body, max+1))
+	if err != nil {
+		return n, err
+	}
+	if n > max {
+		return n, fmt.Errorf("docker engine: archive of %s larger than %d bytes", path, max)
+	}
+	return n, nil
+}
+
+// CopyTo extracts the tar stream r into dir inside the container. The
+// engine extracts it inside the container's root filesystem.
+func (c *Client) CopyTo(ctx context.Context, id, dir string, r io.Reader) error {
+	u := c.base + "/containers/" + url.PathEscape(id) + "/archive?" + url.Values{"path": {dir}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u, r)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-tar")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("docker engine: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		return &APIError{Status: resp.StatusCode, Message: strings.TrimSpace(string(b))}
+	}
+	return nil
+}
+
+// Change is one entry of GET /containers/{id}/changes.
+type Change struct {
+	Path string `json:"Path"`
+	Kind int    `json:"Kind"` // 0 modified, 1 added, 2 deleted
+}
+
+// Changes returns the container's filesystem changes against its image.
+func (c *Client) Changes(ctx context.Context, id string) ([]Change, error) {
+	var out []Change
+	err := c.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/changes", nil, nil, &out)
+	return out, err
+}
+
+// Commit turns a stopped container into an image carrying labels.
+func (c *Client) Commit(ctx context.Context, id string, labels map[string]string) (string, error) {
+	q := url.Values{"container": {id}, "pause": {"false"}}
+	var out struct{ Id string }
+	if err := c.do(ctx, http.MethodPost, "/commit", q, map[string]any{"Labels": labels}, &out); err != nil {
+		return "", err
+	}
+	return out.Id, nil
+}

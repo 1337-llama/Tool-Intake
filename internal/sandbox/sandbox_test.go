@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -13,10 +14,13 @@ import (
 
 // Verifies: spec 004 AC-2, AC-3
 func TestHardenedDefaultsPassValidate(t *testing.T) {
-	for _, r := range []Role{RoleAnalyzer, RoleSinkhole, RoleInstall, RoleRun, RoleRecompute} {
+	for _, r := range []Role{RoleAnalyzer, RoleSinkhole, RoleInstall, RoleRun, RoleRecompute, RolePrefetch} {
 		net := "none"
 		if r == RoleInstall || r == RoleRun {
 			net = "container:abc"
+		}
+		if r == RolePrefetch {
+			net = "intake-run_x-prefetch"
 		}
 		cfg := Hardened(r, "run_x", "img", nil, net)
 		if err := Validate(cfg); err != nil {
@@ -77,6 +81,15 @@ func TestValidateRefusals(t *testing.T) {
 		if err := Validate(cfg); !errors.Is(err, ErrUnsafe) {
 			t.Errorf("%s: accepted (%v)", name, err)
 		}
+	}
+	if Validate(Hardened(RoleRun, "run_x", "img", nil, "intake-run_x-prefetch")) == nil {
+		t.Error("run phase joined the prefetch network")
+	}
+	if Validate(Hardened(RolePrefetch, "run_x", "img", nil, "bridge")) == nil {
+		t.Error("prefetch on the default bridge accepted")
+	}
+	if Validate(Hardened(RolePrefetch, "run_x", "img", nil, "container:sink")) == nil {
+		t.Error("prefetch joined the sinkhole namespace")
 	}
 	sk := Hardened(RoleSinkhole, "run_x", "img", nil, "none")
 	sk.HostConfig.Sysctls["net.ipv4.ip_unprivileged_port_start"] = "0"
@@ -153,6 +166,26 @@ func (f *fakeEngine) Images(context.Context, string) ([]engine.Summary, error) {
 	return []engine.Summary{{ID: "sha256:i1"}}, nil
 }
 func (f *fakeEngine) RemoveImage(_ context.Context, id string) error { return f.Remove(nil, id) }
+func (f *fakeEngine) NetworkCreate(context.Context, string, bool, map[string]string) (string, error) {
+	return "n1", nil
+}
+func (f *fakeEngine) NetworkGateway(context.Context, string) (string, error) {
+	return "172.18.0.1", nil
+}
+func (f *fakeEngine) Networks(context.Context, string) ([]engine.Summary, error) {
+	return []engine.Summary{{ID: "n1"}}, nil
+}
+func (f *fakeEngine) NetworkRemove(_ context.Context, id string) error { return f.Remove(nil, id) }
+func (f *fakeEngine) CopyFrom(context.Context, string, string, io.Writer, int64) (int64, error) {
+	return 0, nil
+}
+func (f *fakeEngine) CopyTo(context.Context, string, string, io.Reader) error { return nil }
+func (f *fakeEngine) Changes(context.Context, string) ([]engine.Change, error) {
+	return nil, nil
+}
+func (f *fakeEngine) Commit(context.Context, string, map[string]string) (string, error) {
+	return "sha256:i1", nil
+}
 
 // Verifies: spec 004 AC-5
 func TestRunTimeoutKills(t *testing.T) {
@@ -213,7 +246,7 @@ func TestAnalyzeFailures(t *testing.T) {
 func TestGCRemovesContainersAndImages(t *testing.T) {
 	f := &fakeEngine{listed: []engine.Summary{{ID: "a"}, {ID: "b"}}}
 	n, err := GC(context.Background(), f)
-	if err != nil || n != 3 || strings.Join(f.removed, ",") != "a,b,sha256:i1" {
+	if err != nil || n != 4 || strings.Join(f.removed, ",") != "a,b,sha256:i1,n1" {
 		t.Fatalf("%d %v %v", n, err, f.removed)
 	}
 }

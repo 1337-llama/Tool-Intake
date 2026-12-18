@@ -24,7 +24,12 @@ const (
 	RoleInstall   Role = "install"   // C3
 	RoleRun       Role = "run"       // C4
 	RoleRecompute Role = "recompute" // C5
+	RolePrefetch  Role = "prefetch"  // C0
 )
+
+// RunNetworkPrefix starts the name of every Docker network a run creates;
+// only C0 may join one, and the orchestrator creates it as internal.
+const RunNetworkPrefix = "intake-"
 
 // Labels on every container and image a run creates (AC-2).
 const (
@@ -152,7 +157,8 @@ func Validate(cfg engine.Config) error {
 	}
 	switch {
 	case h.NetworkMode == "none":
-	case strings.HasPrefix(h.NetworkMode, "container:") && role != RoleSinkhole && len(h.NetworkMode) > len("container:"):
+	case strings.HasPrefix(h.NetworkMode, "container:") && role != RoleSinkhole && role != RolePrefetch && len(h.NetworkMode) > len("container:"):
+	case role == RolePrefetch && strings.HasPrefix(h.NetworkMode, RunNetworkPrefix) && strings.HasSuffix(h.NetworkMode, "-prefetch"):
 	default:
 		return unsafe("network mode %q", h.NetworkMode)
 	}

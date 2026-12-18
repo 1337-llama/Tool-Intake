@@ -158,3 +158,21 @@ func ParseLog(b []byte) ([]Event, error) {
 	}
 	return out, nil
 }
+
+// InWindow returns the traffic events (DNS, TCP, UDP, limit) recorded
+// between from and to; the host uses phase start and end times to split
+// the log into install and run phases (FR-006).
+func InWindow(events []Event, from, to time.Time) []Event {
+	var out []Event
+	for _, e := range events {
+		if e.Proto == ProtoReady || e.Proto == ProtoError {
+			continue
+		}
+		ts, err := time.Parse(time.RFC3339Nano, e.TS)
+		if err != nil || ts.Before(from) || ts.After(to) {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}

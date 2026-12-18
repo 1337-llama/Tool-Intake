@@ -173,6 +173,7 @@ func TestDockerTimeoutAndCleanup(t *testing.T) {
 		t.Fatalf("%+v %v", r, err)
 	}
 	if n, err := Cleanup(ctx, eng, runID); err != nil || n != 1 {
+		// one container; the run created no images or networks
 		t.Fatalf("cleanup removed %d: %v", n, err)
 	}
 }

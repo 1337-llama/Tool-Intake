@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Status | **Approved** (2026-12-18, by the maintainer, decision 31). §1–§2 agreed in review; §3–§15 drafted and approved without section-by-section review at the maintainer's direction |
-| Version | 1.0.1 |
+| Version | 1.0.2 |
 | Last updated | 2026-12-18 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 1.0.2 | 2026-12-18 | Spec 005 build: C0's proxy binds the gateway of a per-run internal network; process-polling miss rate measured (§5.8) |
 | 1.0.1 | 2026-12-18 | Spec 004 build findings in §5.6: default route needs `src 127.0.0.1` for DNS answers to reach the subject; ICMP refused with `ping_group_range`; IPv6 sysctl only on kernels with IPv6 |
 | 1.0.0 | 2026-12-18 | §12 milestones re-cut to specs; §13 alternatives table; §15 backlog of 12 specs covering every MVP FR and NFR; ADR-0003 (Go) and ADR-0004 (hardened Docker); Bulwark proposal drafted (not filed); decisions 26–31; **status Approved** |
 | 0.7.0 | 2026-12-18 | §8–§11 drafted: v0.1 AI-free with a gate for the Later LLM reviewer; no-telemetry observability (run manifest, JSON logs, CI summary); test layers, NFR-to-test map, lab corpus of 20 + 5 held-out with Wilson intervals and an honest note on what that size can show; release process mirroring Bulwark; fresh GitHub-hosted runners; decisions 21–25 |
@@ -406,7 +407,7 @@ The sandbox has no network, so dependencies are fetched before the install phase
 | Output | `package-lock.json` + cache directory | `requirements.lock` (`name==version --hash=sha256:…`) + wheel directory |
 | Install in C3 | `npm ci --offline` from the mounted cache, scripts **enabled** (this is the observed install phase) | `pip install --no-index --find-links /deps --require-hashes -r requirements.lock` |
 
-- **C0 prefetch container:** the runtime image's own package manager, no subject code executed; its only network path is an HTTP forward proxy inside the Intake process that allows the official registry hosts and logs every request. This keeps npm and pip off the host while keeping the rule that only Intake talks to the network.
+- **C0 prefetch container:** the runtime image's own package manager, no subject code executed; its only network path is an HTTP forward proxy inside the Intake process that allows the official registry hosts and logs every request. This keeps npm and pip off the host while keeping the rule that only Intake talks to the network. C0 joins a per-run Docker network created as `internal` (no route off the host); the proxy binds only that network's gateway address, the host side of its bridge (spec 005). Hosts behind a TLS-intercepting proxy pass its CA with `ExtraCA`.
 - **Refused in v0.1 (finding, verdict `review`, run stops before install):** git, URL, or file dependencies; Python dependencies available only as sdists (they would need a build step that runs code).
 - **Bundle:** the lockfile ships in the handoff bundle, and `launch.txt` describes installing from it rather than a bare `npx`/`uvx` (T-10).
 - **Alternatives:** resolving in Go inside Intake (a full npm resolver is a project of its own); allowing registry egress in C3 (subject install scripts would then reach the network).
@@ -438,7 +439,7 @@ Output: one JSON document on stdout, schema-validated and capped (1 MiB) by the 
 - **Alternatives:** the `docker` CLI (decision 11 rejected it); Kubernetes jobs (out of scope).
 
 ### 5.8 Process recording (decision 17; settles Q12)
-v0.1 records processes from the host: the orchestrator polls the container's cgroup (`cgroup.procs`) every 20 ms and reads each new PID's `cmdline`, `exe`, and parent from `/proc`. Short-lived processes can be missed; spec 004 measures the miss rate with a lab fixture that spawns processes of known lifetimes, and the report states the sampling interval. An eBPF-based recorder is the Later option if the miss rate is too high. `VERIFY:` the cgroup v2 path for Docker containers with the systemd cgroup driver on the CI runner.
+v0.1 records processes from the host: the orchestrator polls the container's cgroup (`cgroup.procs`) every 20 ms and reads each new PID's `cmdline`, `exe`, and parent from `/proc`. Short-lived processes can be missed; spec 004 measures the miss rate with a lab fixture that spawns processes of known lifetimes, and the report states the sampling interval. An eBPF-based recorder is the Later option if the miss rate is too high. **Measured (spec 005, cgroup v1, 20 ms):** processes living 5 ms were recorded 22–30 % of the time, 20 ms and longer 98–100 %. The recorder covers cgroup v1 and v2 with the `systemd` and `cgroupfs` drivers; `VERIFY:` the v2 `systemd` path on the GitHub-hosted runner, which the CI `docker` job exercises.
 
 ### 5.9 Scripted client
 - Speaks newline-delimited JSON-RPC over the container's attached stdio.
