@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Status | **Approved** (2026-12-18, by the maintainer, decision 31). §1–§2 agreed in review; §3–§15 drafted and approved without section-by-section review at the maintainer's direction |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Last updated | 2026-12-18 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 1.0.1 | 2026-12-18 | Spec 004 build findings in §5.6: default route needs `src 127.0.0.1` for DNS answers to reach the subject; ICMP refused with `ping_group_range`; IPv6 sysctl only on kernels with IPv6 |
 | 1.0.0 | 2026-12-18 | §12 milestones re-cut to specs; §13 alternatives table; §15 backlog of 12 specs covering every MVP FR and NFR; ADR-0003 (Go) and ADR-0004 (hardened Docker); Bulwark proposal drafted (not filed); decisions 26–31; **status Approved** |
 | 0.7.0 | 2026-12-18 | §8–§11 drafted: v0.1 AI-free with a gate for the Later LLM reviewer; no-telemetry observability (run manifest, JSON logs, CI summary); test layers, NFR-to-test map, lab corpus of 20 + 5 held-out with Wilson intervals and an honest note on what that size can show; release process mirroring Bulwark; fresh GitHub-hosted runners; decisions 21–25 |
 | 0.6.0 | 2026-12-18 | §5–§6 drafted: resolver/fetcher, provenance without installing, dependency prefetch (C0) with scripts disabled, analyzer limits, sinkhole details (198.18.0.0/15 DNS answers, IPv6 off), orchestrator limits and timeouts, host-side process polling, scripted client, verdict table v1, differ; CLI, report schema v1, bundle with lockfile and evidence, catalog layout, per-subject script; decisions 16–20 settle Q3, Q4, Q8, Q11, Q12; C0 added to §4.2 and T-22 to §7 |
@@ -425,7 +426,7 @@ The sandbox has no network, so dependencies are fetched before the install phase
 Output: one JSON document on stdout, schema-validated and capped (1 MiB) by the host. A C1 crash, timeout, or oversize output is a finding (`analyzer.failed`, high), never a pass (T-14).
 
 ### 5.6 Sinkhole (C2)
-- **Namespace setup at start** (as root with `NET_ADMIN`, then drops to a non-root user): default route on `lo`; `net.ipv4.ip_unprivileged_port_start=1024`; `net.ipv6.conf.all.disable_ipv6=1` (IPv6 is out of scope for v0.1 and the report says so); `nat OUTPUT` rules: loopback untouched, TCP → port 999, UDP/53 → port 53, other UDP → port 998.
+- **Namespace setup at start** (as root with `NET_ADMIN`, `NET_BIND_SERVICE`, `SETUID`, and `SETGID`, then drops to uid 65534 with no capabilities): default route `dev lo src 127.0.0.1` (without the source address, UDP replies miss the REDIRECT's conntrack entry; research note test 14); engine-set sysctls `net.ipv4.ip_unprivileged_port_start=1024`, `net.ipv4.ping_group_range=1 0` (ICMP can't be recorded, so it is refused; test 15), and, on kernels with IPv6, `net.ipv6.conf.all.disable_ipv6=1` (IPv6 is out of scope for v0.1 and the report says so); `nat OUTPUT` rules: loopback untouched, TCP → port 999, UDP/53 → port 53, other UDP → port 998.
 - **DNS:** answers every A query with a unique address from `198.18.0.0/15` (RFC 2544 benchmarking range: reserved, never routed, not loopback, so the follow-up connection is redirected and logged against the name). AAAA queries get an empty answer.
 - **Log:** JSON Lines, one record per event: `{ts, phase, proto, name?, orig_dst, orig_port, bytes_in}`. Original destinations come from `SO_ORIGINAL_DST` for TCP; UDP records the datagram and its size (original destination not recovered in v0.1, see research note test 7). Payloads are not stored beyond the first 256 bytes, hex-encoded.
 - **Limits:** connection count, bytes per connection, and log size caps; reaching one is a finding.
