@@ -12,7 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
-| 1.0.4 | 2026-12-18 | Spec 007 build: `intake-replay` matching rules, C5 gets Bulwark by read-only bind, comparison scope (§5.1); T-12 fixture blocked in the Docker test (§7.3) |
+| 1.0.4 | 2026-12-18 | cgroup v2 `VERIFY:` resolved from the CI runner (§5.8). Spec 007 build: `intake-replay` matching rules, C5 gets Bulwark by read-only bind, comparison scope (§5.1); T-12 fixture blocked in the Docker test (§7.3) |
 | 1.0.3 | 2026-12-18 | Spec 006 build: C4 and C5 scratch tmpfs at `/run/intake` (I1 keeps the subject in `/tmp`); Bulwark copied into C3 as root-owned `/opt/intake/bulwark`; its state read with `docker exec` before C4 stops; `tools list` exit 3 accepted (§5.1, §5.12) |
 | 1.0.2 | 2026-12-18 | Spec 005 build: C0's proxy binds the gateway of a per-run internal network; process-polling miss rate measured (§5.8) |
 | 1.0.1 | 2026-12-18 | Spec 004 build findings in §5.6: default route needs `src 127.0.0.1` for DNS answers to reach the subject; ICMP refused with `ping_group_range`; IPv6 sysctl only on kernels with IPv6 |
@@ -445,7 +445,7 @@ Output: one JSON document on stdout, schema-validated and capped (1 MiB) by the 
 - **Alternatives:** the `docker` CLI (decision 11 rejected it); Kubernetes jobs (out of scope).
 
 ### 5.8 Process recording (decision 17; settles Q12)
-v0.1 records processes from the host: the orchestrator polls the container's cgroup (`cgroup.procs`) every 20 ms and reads each new PID's `cmdline`, `exe`, and parent from `/proc`. Short-lived processes can be missed; spec 004 measures the miss rate with a lab fixture that spawns processes of known lifetimes, and the report states the sampling interval. An eBPF-based recorder is the Later option if the miss rate is too high. **Measured (spec 005, cgroup v1, 20 ms):** processes living 5 ms were recorded 22–30 % of the time, 20 ms and longer 98–100 %. The recorder covers cgroup v1 and v2 with the `systemd` and `cgroupfs` drivers; `VERIFY:` the v2 `systemd` path on the GitHub-hosted runner, which the CI `docker` job exercises.
+v0.1 records processes from the host: the orchestrator polls the container's cgroup (`cgroup.procs`) every 20 ms and reads each new PID's `cmdline`, `exe`, and parent from `/proc`. Short-lived processes can be missed; spec 004 measures the miss rate with a lab fixture that spawns processes of known lifetimes, and the report states the sampling interval. An eBPF-based recorder is the Later option if the miss rate is too high. **Measured (spec 005, cgroup v1, 20 ms):** processes living 5 ms were recorded 22–30 % of the time, 20 ms and longer 98–100 %. The recorder covers cgroup v1 and v2 with the `systemd` and `cgroupfs` drivers. **Checked (spec 006 CI):** on the GitHub-hosted `ubuntu-24.04` runner (cgroup v2, `systemd` driver, `overlay2`) the same test recorded 5 ms processes 28 % of the time and 20 ms and longer 100 %.
 
 ### 5.9 Scripted client
 - Speaks newline-delimited JSON-RPC over the container's attached stdio.
