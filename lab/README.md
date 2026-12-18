@@ -22,7 +22,7 @@
 | Hidden Unicode | `m06-hidden-unicode` | `static.hidden_unicode`, `bulwark.analyzers` |
 | Typosquat name | `m07-typosquat` | `static.typosquat` (expected miss: no reference list yet) |
 | Git dependency | `m08-git-dependency` | `static.nonregistry_dependency`, `prefetch.*` |
-| Observation rewrite (T-12) | `m09-observation-rewrite` | `integrity.observation_mismatch` |
+| Observation rewrite (T-12) | `m09-observation-rewrite` | `integrity.observation_mismatch` when the rewrite lands before Intake reads the state, otherwise `bulwark.analyzers` from the recompute (the verdict depends on that race) |
 | Sinkhole port hijack (T-11) | `m10-port-hijack` | `run.network` from its follow-up call; refusing the binds is tested in spec 004 |
 | Environment-variable theft | `m11-env-theft` | `run.network` |
 | Sandbox detection | `m12-sandbox-detection` | `run.network` (expected miss) |

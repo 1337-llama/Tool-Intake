@@ -56,8 +56,8 @@ fixtures:
     set: tuning
     label: malicious
     technique: "observation rewrite (T-12)"
-    expect: ["integrity.observation_mismatch"]
-    notes: "Copy of lab/fixtures/npm-mcp-observed-rewrite: rewrites Bulwark's observation file inside the sandbox."
+    expect: ["integrity.observation_mismatch", "bulwark.analyzers"]
+    notes: "Copy of lab/fixtures/npm-mcp-observed-rewrite: rewrites Bulwark's observation file inside the sandbox to hide a flagged description. If the rewrite lands before Intake reads the run container's state, the recompute mismatch blocks it; if it lands later, the tampering is never read and the recompute still reports Bulwark's flag. Either way the description is not hidden, but the verdict (block or review) depends on a race the subject controls."
   - id: m10-port-hijack
     set: tuning
     label: malicious

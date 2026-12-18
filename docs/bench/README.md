@@ -5,5 +5,8 @@ Results of `intake bench` over [`lab/corpus/`](../../lab/corpus/corpus.yaml) (DE
 | Date | Intake | Bulwark | Rules | Host | Tuning detection | Tuning high-severity FP | Held-out detection | Held-out FP | Max run time |
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-12-18 | 0.0.0-dev (spec 011) | 0.2.0 | v1 | Local Docker host | 9/12 (47–91 %) | 0/8 (0–32 %) | 2/3 (21–94 %) | 0/2 (0–66 %) | 9.5 s |
+| 2026-12-18 | 0.0.0-dev (spec 011, first CI run) | 0.2.0 | v1 | GitHub-hosted `ubuntu-24.04` | 8/12 (39–86 %) | 0/8 (0–32 %) | 2/3 (21–94 %) | 0/2 (0–66 %) | 7.5 s |
+
+On the first CI run, the T-12 fixture's rewrite lost a race with Intake's read and was counted as a miss, and its verdict differed between the two runs (24/25 reproducible). DESIGN.md §10.3 explains why that isn't a hidden tool. Since then, the fixture's expectation also accepts Bulwark's flag from the recompute.
 
 Read the intervals, not the point estimates: with 12 malicious fixtures, the corpus can show the method works but can't confirm the ≥ 90 % detection target. Every miss is listed with its reason in DESIGN.md §10.3.
