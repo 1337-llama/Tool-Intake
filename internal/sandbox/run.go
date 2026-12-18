@@ -22,6 +22,8 @@ type Engine interface {
 	Containers(ctx context.Context, label string) ([]engine.Summary, error)
 	Images(ctx context.Context, label string) ([]engine.Summary, error)
 	RemoveImage(ctx context.Context, id string) error
+	ImageExists(ctx context.Context, ref string) (bool, error)
+	Pull(ctx context.Context, ref string) error
 }
 
 // Result is the outcome of one container run.
@@ -37,10 +39,20 @@ type Result struct {
 // Name is the container name for a role in a run.
 func Name(runID string, role Role) string { return "intake-" + runID + "-" + string(role) }
 
-// Create validates cfg and creates the container (AC-4).
+// Create validates cfg, pulls its image if it isn't present, and creates
+// the container (AC-4). Creating through the API never pulls on its own.
 func Create(ctx context.Context, eng Engine, cfg engine.Config) (string, error) {
 	if err := Validate(cfg); err != nil {
 		return "", err
+	}
+	ok, err := eng.ImageExists(ctx, cfg.Image)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		if err := eng.Pull(ctx, cfg.Image); err != nil {
+			return "", err
+		}
 	}
 	return eng.Create(ctx, Name(cfg.Labels[LabelRun], Role(cfg.Labels[LabelRole])), cfg)
 }

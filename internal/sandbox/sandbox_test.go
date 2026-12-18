@@ -152,7 +152,9 @@ func (f *fakeEngine) Containers(context.Context, string) ([]engine.Summary, erro
 func (f *fakeEngine) Images(context.Context, string) ([]engine.Summary, error) {
 	return []engine.Summary{{ID: "sha256:i1"}}, nil
 }
-func (f *fakeEngine) RemoveImage(_ context.Context, id string) error { return f.Remove(nil, id) }
+func (f *fakeEngine) RemoveImage(_ context.Context, id string) error    { return f.Remove(nil, id) }
+func (f *fakeEngine) ImageExists(context.Context, string) (bool, error) { return true, nil }
+func (f *fakeEngine) Pull(context.Context, string) error                { return nil }
 
 // Verifies: spec 004 AC-5
 func TestRunTimeoutKills(t *testing.T) {
