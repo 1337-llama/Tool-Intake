@@ -137,7 +137,7 @@ func TestDockerProcessMissRate(t *testing.T) {
 	const n = 40
 	lifetimes := []string{"0.005", "0.02", "0.05", "0.1"}
 	script := "sleep 0.2\nfor l in " + strings.Join(lifetimes, " ") + "; do i=0; while [ $i -lt 40 ]; do sleep $l; i=$((i+1)); done; done\n"
-	cfg := sandbox.Hardened(sandbox.RoleRun, runID, "alpine:3.21", []string{"sh", "-c", script}, "none")
+	cfg := sandbox.Hardened(sandbox.RoleRun, runID, "alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab", []string{"sh", "-c", script}, "none")
 	id, err := sandbox.Create(ctx, eng, cfg)
 	if err != nil {
 		t.Fatal(err)

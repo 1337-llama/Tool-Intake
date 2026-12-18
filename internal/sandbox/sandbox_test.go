@@ -186,6 +186,8 @@ func (f *fakeEngine) Changes(context.Context, string) ([]engine.Change, error) {
 func (f *fakeEngine) Commit(context.Context, string, map[string]string) (string, error) {
 	return "sha256:i1", nil
 }
+func (f *fakeEngine) ImageExists(context.Context, string) (bool, error) { return true, nil }
+func (f *fakeEngine) Pull(context.Context, string) error                { return nil }
 
 // Verifies: spec 004 AC-5
 func TestRunTimeoutKills(t *testing.T) {

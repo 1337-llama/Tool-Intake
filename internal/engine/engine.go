@@ -465,3 +465,49 @@ func (c *Client) Commit(ctx context.Context, id string, labels map[string]string
 	}
 	return out.Id, nil
 }
+
+// ImageExists reports whether ref is present locally.
+func (c *Client) ImageExists(ctx context.Context, ref string) (bool, error) {
+	err := c.do(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Pull pulls ref (name:tag or name@digest) and waits for it to finish.
+// The engine streams JSON progress; an error message in it fails the pull.
+func (c *Client) Pull(ctx context.Context, ref string) error {
+	name, tag := ref, ""
+	if i := strings.LastIndex(ref, "@"); i >= 0 {
+		name, tag = ref[:i], ref[i+1:]
+	} else if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
+		name, tag = ref[:i], ref[i+1:]
+	}
+	q := url.Values{"fromImage": {name}}
+	if tag != "" {
+		q.Set("tag", tag)
+	}
+	resp, err := c.raw(ctx, http.MethodPost, "/images/create", q, nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	dec := json.NewDecoder(io.LimitReader(resp.Body, 64<<20))
+	for {
+		var m struct {
+			Error       string `json:"error"`
+			ErrorDetail struct {
+				Message string `json:"message"`
+			} `json:"errorDetail"`
+		}
+		if err := dec.Decode(&m); err == io.EOF {
+			return nil
+		} else if err != nil {
+			return fmt.Errorf("docker engine: pull %s: %w", ref, err)
+		}
+		if m.Error != "" {
+			return fmt.Errorf("docker engine: pull %s: %s", ref, m.Error)
+		}
+	}
+}

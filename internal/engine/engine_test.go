@@ -121,3 +121,34 @@ func TestSocketFromEnv(t *testing.T) {
 		t.Fatal("remote engine accepted")
 	}
 }
+
+func TestPull(t *testing.T) {
+	var got string
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1.44/images/create", func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.Query().Get("fromImage") + " " + r.URL.Query().Get("tag")
+		if strings.Contains(got, "missing") {
+			w.Write([]byte(`{"status":"Pulling"}` + "\n" + `{"errorDetail":{"message":"not found"},"error":"manifest unknown"}`))
+			return
+		}
+		w.Write([]byte(`{"status":"Pulling"}` + "\n" + `{"status":"Done"}`))
+	})
+	mux.HandleFunc("GET /v1.44/images/{ref...}", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(404)
+		w.Write([]byte(`{"message":"No such image"}`))
+	})
+	c := fakeEngine(t, mux)
+	ctx := context.Background()
+	if ok, err := c.ImageExists(ctx, "alpine:3.21"); ok || err != nil {
+		t.Fatalf("%v %v", ok, err)
+	}
+	if err := c.Pull(ctx, "alpine:3.21@sha256:abc"); err != nil || got != "alpine:3.21 sha256:abc" {
+		t.Fatalf("%v %q", err, got)
+	}
+	if err := c.Pull(ctx, "registry.example.com:5000/x"); err != nil || got != "registry.example.com:5000/x " {
+		t.Fatalf("%v %q", err, got)
+	}
+	if err := c.Pull(ctx, "missing:1"); err == nil || !strings.Contains(err.Error(), "manifest unknown") {
+		t.Fatalf("%v", err)
+	}
+}

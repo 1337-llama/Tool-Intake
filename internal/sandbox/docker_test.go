@@ -21,7 +21,7 @@ import (
 )
 
 // subjectImage is a small public image with busybox nc, nslookup, and wget.
-const subjectImage = "alpine:3.21"
+const subjectImage = "alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
 
 func dockerEnv(t *testing.T) (*engine.Client, string, string) {
 	t.Helper()
