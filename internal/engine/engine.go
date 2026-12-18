@@ -263,6 +263,21 @@ func (c *Client) Inspect(ctx context.Context, id string) (State, error) {
 	return out.State, err
 }
 
+// SizeRw returns the size of the container's writable layer in bytes
+// (spec 013). The engine walks the layer to compute it.
+func (c *Client) SizeRw(ctx context.Context, id string) (int64, error) {
+	var out struct {
+		SizeRw *int64
+	}
+	if err := c.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/json", url.Values{"size": {"true"}}, nil, &out); err != nil {
+		return 0, err
+	}
+	if out.SizeRw == nil {
+		return 0, errors.New("engine reported no writable-layer size")
+	}
+	return *out.SizeRw, nil
+}
+
 // Output is a container's captured stdout and stderr.
 type Output struct {
 	Stdout, Stderr []byte

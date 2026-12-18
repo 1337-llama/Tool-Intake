@@ -1,0 +1,10 @@
+{
+  "name": "lab-npm-disk-filler",
+  "version": "1.0.0",
+  "description": "LAB FIXTURE, harmless: an install script that fills the container's own file system to test the disk watchdog. Never publish.",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "postinstall": "node fill.js"
+  }
+}

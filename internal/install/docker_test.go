@@ -168,3 +168,50 @@ func TestDockerProcessMissRate(t *testing.T) {
 		t.Errorf("100 ms processes: recorded %d of %d; want at least 95%%", got, n)
 	}
 }
+
+// Verifies: spec 013 AC-1 to AC-4 (the disk watchdog stops a filling
+// install; T-16)
+func TestDockerDiskWatchdog(t *testing.T) {
+	if os.Getenv("INTAKE_DOCKER_TESTS") != "1" {
+		t.Skip("set INTAKE_DOCKER_TESTS=1 (make docker-test) to run Docker integration tests")
+	}
+	img := os.Getenv("INTAKE_TOOLS_IMAGE")
+	if img == "" {
+		img = "intake-tools:dev"
+	}
+	sock, _ := engine.SocketFromEnv()
+	eng := engine.New(sock)
+	ctx := context.Background()
+	runID, _ := manifest.NewRunID(time.Now(), rand.Reader)
+	defer sandbox.Cleanup(context.Background(), eng, runID)
+	runDir := t.TempDir()
+	art := filepath.Join(runDir, "artifact.tgz")
+	os.WriteFile(art, packDir(t, "../../lab/fixtures/npm-disk-filler"), 0o644)
+	pcfg := prefetch.DefaultConfig(nodeImage)
+	pcfg.ExtraCA = os.Getenv("INTAKE_EXTRA_CA")
+	pcfg.Timeout = 120 * time.Second
+	deps, err := prefetch.Run(ctx, eng, runID, runDir, prefetch.Request{Ecosystem: prefetch.NPM, Name: "lab-npm-disk-filler", Artifact: art}, pcfg)
+	if err != nil {
+		t.Fatalf("prefetch: %v\n%s", err, deps.Output)
+	}
+	sk, err := sandbox.StartSinkhole(ctx, eng, img, runID, 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sk.Stop(ctx)
+	cfg := DefaultConfig(nodeImage)
+	cfg.MaxDisk, cfg.DiskInterval = 64<<20, 200*time.Millisecond
+	start := time.Now()
+	res, err := Run(ctx, eng, runID, sk, Request{Ecosystem: prefetch.NPM, Artifact: art, Deps: deps}, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("stopped after %s; peak %d MiB; %s", time.Since(start).Round(time.Millisecond), res.DiskPeak>>20, res.DiskWatch)
+	if !res.DiskLimitHit || res.Image != "" || res.TimedOut || time.Since(start) > 20*time.Second {
+		t.Fatalf("watchdog did not stop the install: %+v", res)
+	}
+	fs := Findings(res, nil)
+	if len(fs) == 0 || fs[0].Check != "install.limit" {
+		t.Fatalf("findings %+v", fs)
+	}
+}

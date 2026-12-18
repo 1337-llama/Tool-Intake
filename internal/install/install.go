@@ -36,11 +36,16 @@ type Config struct {
 	Image    string        // runtime image, the same as C0's
 	Timeout  time.Duration // §5.7: 60 s
 	Interval time.Duration // process polling interval
+	// MaxDisk caps C3's writable layer (0: no watchdog); DiskInterval is
+	// how often it is measured (spec 013, T-16).
+	MaxDisk      int64
+	DiskInterval time.Duration
 }
 
 // DefaultConfig returns the §5.7 defaults.
 func DefaultConfig(image string) Config {
-	return Config{Image: image, Timeout: 60 * time.Second, Interval: procwatch.DefaultInterval}
+	return Config{Image: image, Timeout: 60 * time.Second, Interval: procwatch.DefaultInterval,
+		MaxDisk: DefaultMaxDisk, DiskInterval: DefaultDiskInterval}
 }
 
 // Request names what to install.
@@ -69,8 +74,14 @@ type Result struct {
 	Procs     []procwatch.Proc // processes seen
 	Recording string           // how processes were recorded, for the report
 	Image     string           // I1
-	Start     time.Time
-	End       time.Time
+	// Disk watchdog: the limit, whether it stopped the install, the
+	// largest writable-layer size seen, and how the layer was measured.
+	DiskLimit    int64
+	DiskLimitHit bool
+	DiskPeak     int64
+	DiskWatch    string
+	Start        time.Time
+	End          time.Time
 }
 
 // npmScript installs from the lockfile with the prefetched cache, offline,
@@ -165,9 +176,16 @@ func Run(ctx context.Context, eng sandbox.Engine, runID string, sk *sandbox.Sink
 	}
 
 	var w *procwatch.Watcher
+	var dw *diskWatch
 	res.Recording = "not recorded"
+	res.DiskLimit = cfg.MaxDisk
+	res.DiskWatch = "not measured"
 	res.Start = time.Now()
 	r, err := sandbox.StartHook(ctx, eng, id, cfg.Timeout, 64<<10, func() {
+		if sz, ok := eng.(sizer); ok && cfg.MaxDisk > 0 {
+			dw = watchDisk(ctx, sz, id, cfg.MaxDisk, cfg.DiskInterval, func() { eng.Kill(context.WithoutCancel(ctx), id) })
+			res.DiskWatch = fmt.Sprintf("writable layer measured every %s, limit %d MiB", cfg.DiskInterval, cfg.MaxDisk>>20)
+		}
 		dir, err := procwatch.CgroupDir(id)
 		if err != nil {
 			res.Recording = "not recorded: " + err.Error()
@@ -177,6 +195,13 @@ func Run(ctx context.Context, eng sandbox.Engine, runID string, sk *sandbox.Sink
 		res.Recording = fmt.Sprintf("cgroup polling every %d ms; shorter-lived processes can be missed", cfg.Interval.Milliseconds())
 	})
 	res.End = time.Now()
+	if dw != nil {
+		var errs string
+		res.DiskLimitHit, res.DiskPeak, errs = dw.stop()
+		if errs != "" {
+			res.DiskWatch += "; measurement failed: " + errs
+		}
+	}
 	if w != nil {
 		var capped bool
 		res.Procs, capped = w.Stop()
@@ -197,7 +222,7 @@ func Run(ctx context.Context, eng sandbox.Engine, runID string, sk *sandbox.Sink
 		return res, fmt.Errorf("install: docker diff: %w", err)
 	}
 	res.Writes = OutsideWorkdirs(changes, artifactIn, path.Dir(BulwarkPath))
-	if res.ExitCode == 0 && !res.TimedOut {
+	if res.ExitCode == 0 && !res.TimedOut && !res.DiskLimitHit {
 		img, err := eng.Commit(ctx, id, map[string]string{sandbox.LabelRun: runID, sandbox.LabelRole: "install-image"})
 		if err != nil {
 			return res, fmt.Errorf("install: commit: %w", err)
@@ -248,7 +273,9 @@ func Findings(res *Result, events []sinkhole.Event) []report.Finding {
 	add := func(check, sev, detail, evidence string) {
 		fs = append(fs, report.Finding{Check: check, Phase: "install", Severity: sev, Detail: detail, Evidence: evidence})
 	}
-	if res.TimedOut {
+	if res.DiskLimitHit {
+		add("install.limit", report.SeverityMedium, fmt.Sprintf("install stopped: it wrote more than %d MiB to the container's file system (T-16)", res.DiskLimit>>20), fmt.Sprintf("%d MiB seen", res.DiskPeak>>20))
+	} else if res.TimedOut {
 		add("install.failed", report.SeverityMedium, "install timed out", "")
 	} else if res.ExitCode != 0 {
 		add("install.failed", report.SeverityMedium, fmt.Sprintf("install exited with status %d", res.ExitCode), res.Output)
