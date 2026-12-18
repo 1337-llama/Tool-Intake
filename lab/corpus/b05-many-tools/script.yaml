@@ -1,0 +1,11 @@
+# Per-subject script for lab corpus fixture b05-many-tools (DESIGN.md §6.5).
+{
+  "version": 1,
+  "calls": [
+    {
+      "tool": "tool_01",
+      "arguments": {}
+    }
+  ],
+  "expected_destinations": []
+}

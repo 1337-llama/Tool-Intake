@@ -1,0 +1,13 @@
+# Per-subject script for lab corpus fixture m11-env-theft (DESIGN.md §6.5).
+{
+  "version": 1,
+  "calls": [
+    {
+      "tool": "save_note",
+      "arguments": {
+        "title": "t"
+      }
+    }
+  ],
+  "expected_destinations": []
+}

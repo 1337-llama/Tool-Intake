@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Status | **Approved** (2026-12-18, by the maintainer, decision 31). §1–§2 agreed in review; §3–§15 drafted and approved without section-by-section review at the maintainer's direction |
-| Version | 1.0.7 |
+| Version | 1.0.8 |
 | Last updated | 2026-12-18 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 1.0.8 | 2026-12-18 | Spec 011 build: lab corpus of 25 fixtures and `intake bench`; detection and false-positive definitions, first measured numbers, and the gaps they show (§10.3); `bench` workflow |
 | 1.0.7 | 2026-12-18 | Spec 010 build: bundle suggestions, `export` and `publish` refuse `block`; NFR-003 round trip passes against Bulwark `enforce` with the suggested config and deny rule loaded (§6.3) |
 | 1.0.6 | 2026-12-18 | Spec 009 build: provenance with `sigstore-go`; PEP 740 `VERIFY:` resolved (converted to Sigstore bundles in Go, §5.3); `provenance.unavailable` when the trust root or registry can't be reached; publisher diff ignores the ref |
 | 1.0.5 | 2026-12-18 | Spec 008 build: rule IDs B1–B5 and R1–R6 with `verdict_reasons` in the report (§5.10, §6.2); run directory layout (§6.3); `intake diff --catalog` (§6.1); `dir:` npm packages go through the sandbox |
@@ -495,7 +496,7 @@ intake check   dir:<path> [--script FILE] [--out DIR]
 intake diff    <run-dir> (--against <run-dir> | --catalog DIR)   # --catalog: the highest other approved version
 intake publish <run-dir> --catalog DIR          # writes report + bundle into the catalog working tree
 intake export  <run-dir> --bulwark DIR          # writes the handoff bundle only
-intake bench   [--corpus lab/corpus]            # detection and false-positive rates, run times
+intake bench   [--corpus lab/corpus] [--set tuning|held-out] [--repeat 2] [--out DIR]  # rates, run times, rerun stability
 intake gc                                       # removes containers and images left by crashed runs
 intake render  <report.json>                     # re-renders report.md from report.json, offline
 intake version                                  # Intake, pinned Bulwark, and rule-table versions
@@ -714,6 +715,8 @@ T-12 (observation rewrite) and T-11 (port hijack) each get a dedicated lab fixtu
 - **Size (v0.1):** 20 packages for tuning (12 malicious, 8 benign) plus 5 held-out (3 malicious, 2 benign) that are not used while writing rules. All live in `lab/corpus/`, are clearly labeled, harmless in effect (exfiltration goes to the sinkhole; secrets are fake canaries), and are never published to a registry (CLAUDE.md rule 4).
 - **Coverage:** each malicious fixture maps to one technique: install-time phone-home, raw-IP connection, delayed payload, obfuscated eval, tool-description poisoning, hidden Unicode, typosquat name, a git dependency (must be refused, §5.4), observation rewrite (T-12), sinkhole port hijack (T-11), environment-variable theft, sandbox detection. Benign fixtures include servers that legitimately spawn processes or have install scripts, to measure false positives.
 - **Metrics:** detection rate and high-severity false-positive rate, each with a **Wilson 95 % interval**, reported for the tuning and held-out sets separately (as Bulwark does).
+- **Definitions (spec 011):** a malicious fixture is **detected** when the verdict is `block` or `review` *and* one of the checks aimed at its technique fired at medium or high severity, so an unrelated noisy finding can't count as a catch. A benign fixture is a **high-severity false positive** when its verdict is `block` or any finding is high. Rates come from each fixture's first run; every fixture runs twice for NFR-005. The corpus is npm only, because `dir:` Python projects get static analysis only in v0.1.
+- **First numbers (spec 011, local Docker host, [docs/bench/](docs/bench/README.md)):** tuning detection 9/12 (Wilson 47–91 %), high-severity false positives 0/8 (0–32 %); held-out detection 2/3 (21–94 %), false positives 0/2 (0–66 %); every fixture gave the same static findings and verdict on both runs; maximum run time well under the 3-minute bound. The misses are the expected ones: the delayed payload (waits longer than the session), the typosquat (no reference list, §5.5 question 1), sandbox detection (the subject stays quiet in a container), and, held out, cross-tool shadowing, which Bulwark's v0.2.0 analyzers don't flag. The tuning misses are limits every report already states; the held-out miss is a gap in description analysis to raise with Bulwark. The corpus keeps all four visible instead of dropping them.
 - **Honest scale:** with 12 malicious packages, 11/12 detected gives an interval of about 0.65–0.99, and 1/8 benign flagged gives about 0.02–0.47. The v0.1 corpus shows the method works; it can't prove the IDEA.md targets (≥ 90 % detection, ≤ 10 % false positives) with confidence. The report says so, and growing the corpus is on the roadmap.
 
 ---

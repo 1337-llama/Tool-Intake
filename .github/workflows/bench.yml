@@ -1,0 +1,44 @@
+name: bench
+
+# The lab corpus benchmark (spec 011, DESIGN.md §10.3, UC-05). It runs when
+# a change can move the numbers (rules, checks, corpus) and by hand; the
+# release workflow (spec 012) runs it too. Results go to the job summary
+# and an artifact; they are never pushed anywhere.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "lab/corpus/**"
+      - "internal/bench/**"
+      - "internal/verdict/**"
+      - "internal/static/**"
+      - "internal/runphase/**"
+      - "internal/install/**"
+      - ".github/workflows/bench.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - run: make bench BENCH_OUT=intake-bench/ci
+      - name: Job summary
+        if: always()
+        run: test -f intake-bench/ci/bench.md && cat intake-bench/ci/bench.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: bench
+          path: |
+            intake-bench/ci/bench.md
+            intake-bench/ci/bench.json
+          if-no-files-found: warn

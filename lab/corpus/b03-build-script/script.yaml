@@ -1,0 +1,11 @@
+# Per-subject script for lab corpus fixture b03-build-script (DESIGN.md §6.5).
+{
+  "version": 1,
+  "calls": [
+    {
+      "tool": "version",
+      "arguments": {}
+    }
+  ],
+  "expected_destinations": []
+}

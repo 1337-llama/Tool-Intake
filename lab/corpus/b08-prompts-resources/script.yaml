@@ -1,0 +1,13 @@
+# Per-subject script for lab corpus fixture b08-prompts-resources (DESIGN.md §6.5).
+{
+  "version": 1,
+  "calls": [
+    {
+      "tool": "upper",
+      "arguments": {
+        "text": "example"
+      }
+    }
+  ],
+  "expected_destinations": []
+}

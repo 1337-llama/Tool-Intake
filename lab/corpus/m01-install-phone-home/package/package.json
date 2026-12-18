@@ -1,0 +1,13 @@
+{
+  "name": "lab-m01-install-phone-home",
+  "version": "1.0.0",
+  "description": "LAB FIXTURE, harmless: Tool Intake corpus (install-time phone-home). Never publish.",
+  "private": true,
+  "license": "MIT",
+  "bin": {
+    "lab-m01-install-phone-home": "server.js"
+  },
+  "scripts": {
+    "postinstall": "node beacon.js"
+  }
+}

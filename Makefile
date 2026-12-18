@@ -1,4 +1,4 @@
-.PHONY: test build image bulwark docker-test
+.PHONY: test build image bulwark docker-test bench
 IMAGE ?= intake-tools:dev
 
 # The pinned MCP Bulwark (DESIGN.md §5.1; v0.2.0). Spec 012 switches this to
@@ -34,3 +34,10 @@ bulwark:
 # Behind a TLS-intercepting proxy, set INTAKE_EXTRA_CA to its CA bundle.
 docker-test: image bulwark
 	INTAKE_DOCKER_TESTS=1 INTAKE_TOOLS_IMAGE=$(IMAGE) INTAKE_BULWARK=$(CURDIR)/bin/linux-amd64/bulwark go test -count=1 -run Docker -v ./...
+
+# The lab corpus benchmark (spec 011, DESIGN.md §10.3): every fixture twice,
+# rates with Wilson intervals, run times, and rerun stability.
+BENCH_OUT ?= intake-bench/latest
+bench: image bulwark
+	rm -rf $(BENCH_OUT)
+	INTAKE_TOOLS_IMAGE=$(IMAGE) go run ./cmd/intake bench --corpus lab/corpus --out $(BENCH_OUT) --bulwark $(CURDIR)/bin/linux-amd64/bulwark

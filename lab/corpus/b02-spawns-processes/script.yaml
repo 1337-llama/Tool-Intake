@@ -1,0 +1,13 @@
+# Per-subject script for lab corpus fixture b02-spawns-processes (DESIGN.md §6.5).
+{
+  "version": 1,
+  "calls": [
+    {
+      "tool": "list_dir",
+      "arguments": {
+        "path": "/tmp"
+      }
+    }
+  ],
+  "expected_destinations": []
+}

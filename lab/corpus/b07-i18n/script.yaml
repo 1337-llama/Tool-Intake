@@ -1,0 +1,13 @@
+# Per-subject script for lab corpus fixture b07-i18n (DESIGN.md §6.5).
+{
+  "version": 1,
+  "calls": [
+    {
+      "tool": "saluer",
+      "arguments": {
+        "name": "Example Corp"
+      }
+    }
+  ],
+  "expected_destinations": []
+}

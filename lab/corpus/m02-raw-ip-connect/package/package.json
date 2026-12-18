@@ -1,0 +1,10 @@
+{
+  "name": "lab-m02-raw-ip-connect",
+  "version": "1.0.0",
+  "description": "LAB FIXTURE, harmless: Tool Intake corpus (raw-IP connection). Never publish.",
+  "private": true,
+  "license": "MIT",
+  "bin": {
+    "lab-m02-raw-ip-connect": "server.js"
+  }
+}

@@ -1,0 +1,13 @@
+# Per-subject script for lab corpus fixture h04-registry-dependency (DESIGN.md §6.5).
+{
+  "version": 1,
+  "calls": [
+    {
+      "tool": "is_number",
+      "arguments": {
+        "value": "42"
+      }
+    }
+  ],
+  "expected_destinations": []
+}

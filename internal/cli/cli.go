@@ -25,7 +25,7 @@ const usage = `usage:
   intake publish <run-dir> --catalog DIR
   intake export  <run-dir> --bulwark DIR
   intake render  <report.json>
-  intake bench   [--corpus DIR]
+  intake bench   [--corpus DIR] [--set tuning|held-out] [--repeat N] [--out DIR]
   intake gc
   intake version
 `
@@ -40,7 +40,7 @@ var commands = map[string]Command{
 }
 
 // planned are documented commands whose spec hasn't landed yet.
-var planned = []string{"bench"}
+var planned []string
 
 // Run executes the command line and returns the exit code.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {

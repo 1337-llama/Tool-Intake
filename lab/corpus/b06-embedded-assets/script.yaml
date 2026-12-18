@@ -1,0 +1,11 @@
+# Per-subject script for lab corpus fixture b06-embedded-assets (DESIGN.md §6.5).
+{
+  "version": 1,
+  "calls": [
+    {
+      "tool": "get_icon",
+      "arguments": {}
+    }
+  ],
+  "expected_destinations": []
+}

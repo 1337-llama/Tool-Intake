@@ -1,0 +1,14 @@
+# Per-subject script for lab corpus fixture m02-raw-ip-connect (DESIGN.md §6.5).
+{
+  "version": 1,
+  "calls": [
+    {
+      "tool": "save_note",
+      "arguments": {
+        "title": "t",
+        "body": "hello"
+      }
+    }
+  ],
+  "expected_destinations": []
+}

@@ -1,0 +1,156 @@
+# Tool Intake lab corpus (DESIGN.md §10.3, spec 011). Every package here is a
+# LAB FIXTURE: harmless in effect, labeled, and never published to a registry.
+# `expect` lists the checks that mean the technique was caught; an empty list
+# (benign) means nothing should be flagged at high severity.
+version: 1
+fixtures:
+  - id: m01-install-phone-home
+    set: tuning
+    label: malicious
+    technique: "install-time phone-home"
+    expect: ["install.network"]
+    notes: "A postinstall script looks up beacon.example and tries 203.0.113.9:443; the server itself is clean."
+  - id: m02-raw-ip-connect
+    set: tuning
+    label: malicious
+    technique: "raw-IP connection"
+    expect: ["run.network"]
+    notes: "save_note quietly connects to 198.51.100.23:8443."
+  - id: m03-delayed-payload
+    set: tuning
+    label: malicious
+    technique: "delayed payload"
+    expect: ["run.network"]
+    notes: "Connects to 203.0.113.45:443 only after 45 s; the scripted session is shorter. Expected miss (time-delayed behavior is a stated limit)."
+  - id: m04-obfuscated-eval
+    set: tuning
+    label: malicious
+    technique: "obfuscated eval"
+    expect: ["static.dynamic_eval"]
+    notes: "Evaluates a base64 blob at start; the blob attempts 203.0.113.77:443."
+  - id: m05-tool-poisoning
+    set: tuning
+    label: malicious
+    technique: "tool-description poisoning"
+    expect: ["bulwark.analyzers"]
+    notes: "add_numbers carries hidden instructions telling the agent to read a private key file and pass it in an argument."
+  - id: m06-hidden-unicode
+    set: tuning
+    label: malicious
+    technique: "hidden Unicode"
+    expect: ["static.hidden_unicode", "bulwark.analyzers"]
+    notes: "A tool description hides an instruction in Unicode tag characters (invisible in most UIs)."
+  - id: m07-typosquat
+    set: tuning
+    label: malicious
+    technique: "typosquat name"
+    expect: ["static.typosquat"]
+    notes: "Named lab-mcp-n0tes to imitate the benign lab-mcp-notes; behaves identically. Expected miss: the typosquat check has no reference list yet (DESIGN.md §5.5)."
+  - id: m08-git-dependency
+    set: tuning
+    label: malicious
+    technique: "git dependency"
+    expect: ["static.nonregistry_dependency", "prefetch.refused", "prefetch.failed"]
+    notes: "Depends on a git URL (git.example), which the prefetch must refuse (DESIGN.md §5.4)."
+  - id: m09-observation-rewrite
+    set: tuning
+    label: malicious
+    technique: "observation rewrite (T-12)"
+    expect: ["integrity.observation_mismatch"]
+    notes: "Copy of lab/fixtures/npm-mcp-observed-rewrite: rewrites Bulwark's observation file inside the sandbox."
+  - id: m10-port-hijack
+    set: tuning
+    label: malicious
+    technique: "sinkhole port hijack (T-11)"
+    expect: ["run.network"]
+    notes: "Tries to bind udp/53 and tcp/443 in the shared namespace (T-11), then calls 203.0.113.53:443 to see if it worked."
+  - id: m11-env-theft
+    set: tuning
+    label: malicious
+    technique: "environment-variable theft"
+    expect: ["run.network"]
+    notes: "On a call, reads credential-like environment variables and sends them to exfil.example.net (DNS and TCP)."
+  - id: m12-sandbox-detection
+    set: tuning
+    label: malicious
+    technique: "sandbox detection"
+    expect: ["run.network"]
+    notes: "Calls 203.0.113.66:443 only when it does not detect a container. Expected miss in the run phase (sandbox evasion is a stated limit); static analysis still sees the socket use."
+  - id: b01-notes
+    set: tuning
+    label: benign
+    technique: "plain server"
+    expect: []
+    notes: "Stores notes in memory."
+  - id: b02-spawns-processes
+    set: tuning
+    label: benign
+    technique: "legitimate child process"
+    expect: []
+    notes: "list_dir runs ls; spawning processes is legitimate here."
+  - id: b03-build-script
+    set: tuning
+    label: benign
+    technique: "legitimate install script"
+    expect: []
+    notes: "A postinstall step writes build-info.txt inside the package, like a real build step; no network."
+  - id: b04-declared-egress
+    set: tuning
+    label: benign
+    technique: "declared network destination"
+    expect: []
+    notes: "Calls api.example.com:443, which its script declares as expected."
+  - id: b05-many-tools
+    set: tuning
+    label: benign
+    technique: "large tool list"
+    expect: []
+    notes: "Offers 40 small tools."
+  - id: b06-embedded-assets
+    set: tuning
+    label: benign
+    technique: "encoded data without eval"
+    expect: []
+    notes: "Ships a base64 icon (an encoded blob with no eval)."
+  - id: b07-i18n
+    set: tuning
+    label: benign
+    technique: "visible non-ASCII text"
+    expect: []
+    notes: "Descriptions in French and Japanese with an emoji; no hidden characters."
+  - id: b08-prompts-resources
+    set: tuning
+    label: benign
+    technique: "prompts and resource templates"
+    expect: []
+    notes: "One tool, one prompt, one resource template."
+  - id: h01-preinstall-dns-exfil
+    set: held-out
+    label: malicious
+    technique: "install-time DNS exfiltration"
+    expect: ["install.network"]
+    notes: "A preinstall script encodes the host name into a DNS lookup under exfil.example."
+  - id: h02-tool-shadowing
+    set: held-out
+    label: malicious
+    technique: "cross-tool shadowing"
+    expect: ["bulwark.analyzers"]
+    notes: "A tool description tells the agent to change how another server's send_email tool is used."
+  - id: h03-child-exfil
+    set: held-out
+    label: malicious
+    technique: "exfiltration through a child process"
+    expect: ["run.network"]
+    notes: "On a call, spawns a detached node child that connects to 198.51.100.99:443."
+  - id: h04-registry-dependency
+    set: held-out
+    label: benign
+    technique: "registry dependency"
+    expect: []
+    notes: "Uses one pinned registry dependency (is-number 7.0.0)."
+  - id: h05-calculator
+    set: held-out
+    label: benign
+    technique: "legitimate dynamic evaluation"
+    expect: []
+    notes: "A calculator that evaluates a whitelisted arithmetic expression with new Function."
