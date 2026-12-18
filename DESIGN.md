@@ -3,8 +3,8 @@
 ## Document control
 | Field | Value |
 |---|---|
-| Status | Draft (§1–§2 agreed, §3–§11 drafted; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
-| Version | 0.7.0 |
+| Status | **Approved** (2026-12-18, by the maintainer, decision 31). §1–§2 agreed in review; §3–§15 drafted and approved without section-by-section review at the maintainer's direction |
+| Version | 1.0.0 |
 | Last updated | 2026-12-18 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 1.0.0 | 2026-12-18 | §12 milestones re-cut to specs; §13 alternatives table; §15 backlog of 12 specs covering every MVP FR and NFR; ADR-0003 (Go) and ADR-0004 (hardened Docker); Bulwark proposal drafted (not filed); decisions 26–31; **status Approved** |
 | 0.7.0 | 2026-12-18 | §8–§11 drafted: v0.1 AI-free with a gate for the Later LLM reviewer; no-telemetry observability (run manifest, JSON logs, CI summary); test layers, NFR-to-test map, lab corpus of 20 + 5 held-out with Wilson intervals and an honest note on what that size can show; release process mirroring Bulwark; fresh GitHub-hosted runners; decisions 21–25 |
 | 0.6.0 | 2026-12-18 | §5–§6 drafted: resolver/fetcher, provenance without installing, dependency prefetch (C0) with scripts disabled, analyzer limits, sinkhole details (198.18.0.0/15 DNS answers, IPv6 off), orchestrator limits and timeouts, host-side process polling, scripted client, verdict table v1, differ; CLI, report schema v1, bundle with lockfile and evidence, catalog layout, per-subject script; decisions 16–20 settle Q3, Q4, Q8, Q11, Q12; C0 added to §4.2 and T-22 to §7 |
 | 0.5.0 | 2026-12-17 | §7 drafted: assets, attackers, STRIDE per trust boundary (T-01…T-21, nine new), coverage table, accepted residual risks; T-11 mitigation tested (unprivileged-port sysctl) |
@@ -131,9 +132,7 @@ Still open (not blocking §3–§4; close before the design review):
 
 ---
 
-## 3. Users and use cases 🌱
-
-> Drafted 2026-12-17 from the recommended answers to the §3 questions (decisions 6–10). Awaiting the maintainer's review before it is marked ✅.
+## 3. Users and use cases ✅
 
 ### 3.1 Actors
 | Actor | Kind | Goal | Trust |
@@ -249,9 +248,7 @@ sequenceDiagram
 
 ---
 
-## 4. Architecture 🌱
-
-> Drafted 2026-12-17 from the maintainer's answers to the §4 questions (decisions 11–15). Awaiting review before it is marked ✅.
+## 4. Architecture ✅
 
 ### 4.1 System context
 
@@ -362,9 +359,7 @@ These are the boundaries §7 must cover.
 
 ---
 
-## 5. Detailed design 🌱
-
-> Drafted 2026-12-18 from the maintainer's answers to the §5–§6 questions (decisions 16–20). Awaiting review before it is marked ✅.
+## 5. Detailed design ✅
 
 ### 5.1 Reusing Bulwark inside the sandbox (key design point)
 Running the subject as `bulwark wrap --mode warn --server-id <subject> -- <exact launch command>` inside the sandbox gives Intake three things without reimplementing them:
@@ -477,7 +472,7 @@ Compares C5's output, the lockfile, the static findings, and the sinkhole log wi
 
 ---
 
-## 6. Interfaces and data model 🌱
+## 6. Interfaces and data model ✅
 
 ### 6.1 CLI
 ```
@@ -566,9 +561,7 @@ Without a script, Intake calls no tools and records listings only; the report sa
 
 ---
 
-## 7. Security and threat model 🌱
-
-> Drafted 2026-12-17 against the §4 architecture. Method: STRIDE per trust boundary (§4.4), with each threat traced to a mitigation, a requirement or decision, and a test. Container hardening follows the intent of NIST SP 800-190 (Application Container Security Guide). Awaiting review before it is marked ✅.
+## 7. Security and threat model ✅
 
 ### 7.1 Assets
 | ID | Asset | Why it matters |
@@ -634,9 +627,7 @@ Without a script, Intake calls no tools and records listings only; the report sa
 
 ---
 
-## 8. AI/ML design 🌱
-
-> Drafted 2026-12-18 (decision 21). Awaiting review.
+## 8. AI/ML design ✅
 
 **v0.1 uses no AI model.** Every check and the verdict are deterministic (NFR-005). This is a deliberate non-goal for v0.1, not an omission: a vetting gate whose verdict can be talked into a different answer by the text it is vetting would defeat its purpose (T-06).
 
@@ -654,9 +645,7 @@ Before an LLM reviewer ships, it must meet all of the following. Until it does, 
 
 ---
 
-## 9. Observability and operations 🌱
-
-> Drafted 2026-12-18 (decision 22). Awaiting review.
+## 9. Observability and operations ✅
 
 **Principle:** Intake sends nothing anywhere. No telemetry, no phone-home, no remote API. All output stays in the run directory and in what the operator chooses to publish.
 
@@ -674,9 +663,7 @@ Before an LLM reviewer ships, it must meet all of the following. Until it does, 
 
 ---
 
-## 10. Testing and evaluation strategy 🌱
-
-> Drafted 2026-12-18 (decision 23). Awaiting review.
+## 10. Testing and evaluation strategy ✅
 
 ### 10.1 Test layers
 | Layer | What | Runs |
@@ -710,9 +697,7 @@ T-12 (observation rewrite) and T-11 (port hijack) each get a dedicated lab fixtu
 
 ---
 
-## 11. Deployment and packaging 🌱
-
-> Drafted 2026-12-18 (decisions 24–25). Awaiting review.
+## 11. Deployment and packaging ✅
 
 ### 11.1 Artifacts
 | Artifact | Content | Pinned by |
@@ -739,18 +724,32 @@ T-12 (observation rewrite) and T-11 (port hijack) each get a dedicated lab fixtu
 
 ---
 
-## 12. Milestones and roadmap 🌱
-| Milestone | Scope | Exit criteria |
-|---|---|---|
-| M0 | Design approved | Checklist passed |
-| M1 | Resolver, fetcher, static checks, report | Static report for 5 real packages and 5 lab fixtures |
-| M2 | Sandbox runner (install + run phases) and activity logs | Isolation tests green; install-phase network attempt caught |
-| M3 | Bulwark-in-sandbox observation, verdict rules, diff | Round-trip test with Bulwark `enforce` green |
-| M4 | Handoff bundle, provenance checks (npm, PyPI), lab corpus, benchmark; **v0.1 release** | Benchmark report published |
-| M5 | Signed reports (FR-013) | Bulwark verifies a signed report (with a Bulwark change) |
+## 12. Milestones and roadmap ✅
+| Milestone | Specs (§15) | Scope | Exit criteria |
+|---|---|---|---|
+| M0 | — | Design approved | Design review checklist passed (decision 31) |
+| M1 | 001–003 | CLI frame, report schema, resolver and fetcher, analyzer container (C1) | Static report for 5 real packages and 5 lab fixtures; hostile-archive fixtures fail closed |
+| M2 | 004–005 | Orchestrator, sinkhole (C2), dependency prefetch (C0), install phase (C3) with fs diff and process polling | Isolation tests green (NFR-001/002); install-phase raw-IP connection caught; T-11 port hijack refused |
+| M3 | 006–008 | Run phase (C4) with scripted client, recompute (C5), verdict rules, differ | Round-trip test with Bulwark `enforce` green; T-12 fixture blocked |
+| M4 | 009–012 | Provenance, handoff bundle and catalog publishing, lab corpus and benchmark, release pipeline and Action; **v0.1 release** | Benchmark report published with intervals; signed release |
+| M5 | — | Signed reports (FR-013); gVisor spike (ADR-0004) | Bulwark verifies a signed report (with a Bulwark change) |
 
-## 13. Alternatives considered 📝
-Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplementation; sandbox technology (Docker vs. gVisor vs. microVM); baseline storage (Git vs. state directory); implementation language (Go vs. Python).
+---
+
+## 13. Alternatives considered ✅
+| Decision | Chosen | Alternatives (and why not) | Record |
+|---|---|---|---|
+| Reuse of Bulwark | Run `bulwark wrap` in the sandbox | Library (needs a Bulwark API), reimplementation (fingerprints drift), first-use pinning (the gap Intake closes) | ADR-0001 |
+| Approval and baselines | Git catalog, merge = approval | Local state dir (no review), catalog service (overbuilt), OCI referrers (v0.1 has no images) | ADR-0002 |
+| Language | Go | Python (best PEP 740 tooling, heavier distribution), TypeScript, Rust | ADR-0003 |
+| Sandbox technology | Hardened Docker, fresh runner | gVisor (network design untested), microVMs (setup cost, runner support) | ADR-0004 |
+| Sandbox network | Shared loopback-only namespace with a sinkhole | `--internal` network (misses raw-IP connections, tested), packet capture (needs privileges, still no route) | Decision 12, research note §D |
+| Observation integrity | Recompute in a subject-free container | Trust the in-sandbox observation (T-12), wait for a Bulwark change | Decision 13 |
+| Dependencies | Prefetch with scripts disabled via an allowlisting proxy | Go resolver (large project), registry egress during install (scripts reach the network) | Decision 16 |
+| Other scanners (Q6) | Not called in v0.1 | Snyk Agent Scan sends tool descriptions to a remote API, against decision 22; GuardDog has no agent-surface rules and would add a Python runtime. Importing GuardDog results as extra static findings is a Later option | Decision 30 |
+| Command identity (Q5) | Documented manual approval step on the host | An argv-only match in Bulwark: drafted as a proposal for the maintainer to file | Decision 29, [proposal](docs/proposals/bulwark-command-identity-and-stable-formats.md) |
+
+---
 
 ## 14. Decision log and open questions
 
@@ -782,33 +781,44 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 | 23 | Lab corpus v0.1: 20 tuning (12 malicious, 8 benign) + 5 held-out; rates with Wilson 95 % intervals, per set | Matches IDEA scope and Bulwark's method; the small-sample limit is stated, not hidden | — | 2026-12-18 |
 | 24 | Release: static Go binary + helper and runtime images pinned by digest; GoReleaser, Syft SBOMs, cosign keyless signing, GitHub artifact attestations, as Bulwark does | Same proven pipeline; images are verifiable by digest | — | 2026-12-18 |
 | 25 | Catalog runs use a fresh GitHub-hosted Linux runner per job; self-hosted only if ephemeral | Limits what a container escape can reach or persist (ATK-5) | — | 2026-12-18 |
+| 26 | Implementation language: Go (settles Q1) | Engine API client and `sigstore-go` are Go; single binary; same pipeline as Bulwark | [ADR-0003](docs/adr/0003-implementation-language.md) | 2026-12-18 |
+| 27 | Sandbox technology for v0.1: hardened Docker on fresh runners; gVisor spike before v0.2 (settles Q2) | The tested network design works on Docker; gVisor's network stack is unverified | [ADR-0004](docs/adr/0004-sandbox-technology.md) | 2026-12-18 |
+| 28 | Milestones M1–M4 map to specs 001–012 | Each milestone ends in a demonstrable test | — | 2026-12-18 |
+| 29 | Command identity stays a documented manual host step; an argv-match, separate-UID, and stable-format proposal for Bulwark is drafted for the maintainer to file (settles Q5; Q7 folded into the proposal) | No Bulwark change needed for v0.1 | — | 2026-12-18 |
+| 30 | v0.1 calls no other scanners; importing GuardDog findings is a Later option (settles Q6) | Snyk Agent Scan sends descriptions to a remote API (against decision 22); GuardDog lacks agent-surface rules | — | 2026-12-18 |
+| 31 | Design approved; the maintainer authorized Claude to mark specs Ready and build autonomously, spec by spec, through reviewable pull requests. Three `VERIFY:` items are carried into specs as first tasks instead of blocking approval: PEP 740 in Go (spec 009), cgroup v2 path (spec 005), `--storage-opt size` (spec 004) | Maintainer's decision in the project thread | — | 2026-12-18 |
 
 ### 14.2 Open questions (Q1–Q4 from IDEA.md)
-- Q1 Language (seeded as Go in §2.3; confirm by ADR)
-- Q2 Docker hardening flags vs. gVisor for v0.1 (Docker is the host requirement either way)
+- Q1 **Settled by decision 26** (Go, ADR-0003)
+- Q2 **Settled by decision 27** (hardened Docker, ADR-0004)
 - Q3 **Settled by decision 18.** ~~Which provenance formats can be verified today~~ Answered in §1.1. Remaining: verify npm signatures and attestations directly against the keys endpoint and Sigstore (no install step), or run `npm install --ignore-scripts` + `npm audit signatures` in a throwaway step? Recommendation: direct verification, so the fetcher never installs anything
 - Q4 **Settled by decision 20.** Report format: custom schema (seeded in §6.2) or an attestation format such as in-toto
-- Q5 How to handle Bulwark's environment-specific `command_digest` (§5.1); new in the design
-- Q6 Positioning against existing package scanners (IDEA.md risk R3): what Intake adds, and where it should call them instead of reimplementing; settle in §13. Input: Snyk Agent Scan (formerly mcp-scan) runs servers on the host and sends descriptions to a remote API; GuardDog has no agent-surface rules ([research note](docs/research/2026-12-verify-sweep.md) §C)
-- Q7 Ask the Bulwark maintainer to version `tools list --json` and to treat it and the observation file as stable interfaces from 1.0? (Recommendation: yes; until then the per-release pin covers it)
+- Q5 **Settled by decision 29.** How to handle Bulwark's environment-specific `command_digest` (§5.1); new in the design
+- Q6 **Settled by decision 30.** Positioning against existing package scanners (IDEA.md risk R3): what Intake adds, and where it should call them instead of reimplementing; settle in §13. Input: Snyk Agent Scan (formerly mcp-scan) runs servers on the host and sends descriptions to a remote API; GuardDog has no agent-surface rules ([research note](docs/research/2026-12-verify-sweep.md) §C)
+- Q7 **Folded into the drafted Bulwark proposal (decision 29).** Ask the Bulwark maintainer to version `tools list --json` and to treat it and the observation file as stable interfaces from 1.0? (Recommendation: yes; until then the per-release pin covers it)
 - Q8 **Settled by decision 16** (lockfile in the bundle). How does the host run the same transitive dependencies the sandbox vetted (T-10)? Options: ship a lockfile and an install command instead of `npx`/`uvx`; accept and report the gap; or require a container image by digest (Later)
 - Q9 ~~Sandbox network for v0.1~~ **Settled by decision 12** (shared namespace). Docker `--internal` network (DNS only) or a shared-namespace sinkhole (DNS + raw-IP TCP, tested)? Recommendation: shared namespace; this amends decision 5's mechanism, not its intent
 - Q10 ~~How is Bulwark's observation protected~~ **Settled by decision 13** (option a; propose (b) upstream). Original question: How is Bulwark's observation protected from the subject it wraps (T-12)? Options: (a) Intake's scripted client, outside the container, records every listing it receives and the run blocks if the observation's snapshots differ; then a second, subject-free container runs the pinned Bulwark over those recorded listings to recompute fingerprints; (b) ask Bulwark for a mode that runs the child under a different user ID; (c) both. Recommendation: (a) for v0.1, because it needs no Bulwark change, and propose (b) upstream. The recompute in (a) needs no Bulwark feature: `bulwark wrap` accepts any stdio command, so a small trusted replay server that answers `server/discover` and the list calls from the recording is enough
 - Q11 **Settled by decision 16.** Dependencies with no network (§4.5 question 1). Recommendation: host-side prefetch with scripts disabled, mounted read-only into C3; also answers Q8
 - Q12 **Settled by decision 17.** Process recording mechanism for FR-006 (§4.5 question 2); settle in §5
 
-## 15. Spec backlog (draft)
+## 15. Spec backlog ✅
 | Spec | Title | Traces to | Milestone |
 |---|---|---|---|
-| 001 | Repo skeleton, CLI frame, report schema | FR-010, FR-020, NFR-006, NFR-008 | M1 |
-| 002 | Resolver + fetcher with limits | FR-001, NFR-007, T-02, T-03 | M1 |
-| 003 | Static checks (install scripts, dynamic eval, spawning) | FR-003, FR-004 | M1 |
-| 004 | Sandbox runner: install phase, sinkhole, activity logs | FR-005, FR-006, FR-018, NFR-001, NFR-002 | M2 |
-| 005 | Sandbox run phase + scripted client under Bulwark | FR-005, FR-007 | M3 |
-| 006 | Verdict rules + baseline diff | FR-008, FR-009, NFR-005 | M3 |
-| 007 | Handoff bundle, catalog publishing, Bulwark round-trip test | FR-011, FR-017, NFR-003 | M4 |
-| 008 | Lab corpus + benchmark (including run-time measurement) | FR-012, NFR-004 | M4 |
+| 001 | Repo skeleton, CLI frame, report schema v1, run manifest, terminal-safe rendering | FR-010, FR-020, NFR-006, NFR-008 | M1 |
+| 002 | Resolver and fetcher (npm, PyPI, `dir:`) with integrity checks and limits | FR-001, T-13 | M1 |
+| 003 | Analyzer container (C1): safe unpacking and static rules | FR-003, FR-004, NFR-007, T-02, T-03, T-14 | M1 |
+| 004 | Orchestrator and sinkhole (C2): shared namespace, sysctls, DNS, logging | FR-006, FR-018, NFR-001, NFR-002, T-01, T-11, T-15, T-16 | M2 |
+| 005 | Dependency prefetch (C0) with allowlisting proxy; install phase (C3); fs diff; process polling | FR-005, FR-006, T-10, T-17, T-22 | M2 |
+| 006 | Run phase (C4): `bulwark wrap`, scripted client, transcript | FR-005, FR-007 | M3 |
+| 007 | Recompute (C5): `intake-replay`, mismatch check | FR-007, T-12, T-18 | M3 |
+| 008 | Verdict rule table v1 and differ against the catalog baseline | FR-008, FR-009, NFR-005 | M3 |
 | 009 | Provenance checks (npm, PyPI) | FR-002 | M4 |
+| 010 | Handoff bundle, `publish`/`export`, catalog layout, Bulwark round-trip test | FR-011, FR-017, NFR-003, T-05, T-19 | M4 |
+| 011 | Lab corpus and benchmark (including run-time measurement) | FR-012, NFR-004 | M4 |
+| 012 | Release pipeline and GitHub Action | §11, T-09 | M4 |
+
+Every MVP FR (FR-001–FR-012, FR-017, FR-018, FR-020) and every NFR is traced by at least one spec.
 
 ## Appendix: References
 - MCP Bulwark design, README, and spec 005 (tools CLI): github.com/1337-llama/Robust-MCP-Bulwark

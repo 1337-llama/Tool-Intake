@@ -26,7 +26,7 @@ This repository holds Tool Intake, a portfolio-grade security engineering projec
 - These are portfolio projects, so show engineering judgment: explicit non-goals, honest prior-art comparisons, measurable success criteria, and threat models of the tools themselves.
 
 ## Current stage
-**Stage 1: Design.** `DESIGN.md` §1–§2 are agreed and §3–§11 are drafted for review; the rest is seeded material, worked one section at a time per `docs/WORKFLOW.md` (next: §12, §13, §15). **No implementation code yet.**
+**Stage 3: Build.** `DESIGN.md` is **Approved** (v1.0.0, decision 31). The maintainer authorized Claude to write each spec in `specs/`, mark it `Ready`, and implement it, one spec per pull request, in the §15 order. Test first; keep the design and specs in sync with the code.
 
 ## Project context
 Pre-install vetting for AI agent extensions (MCP servers, agent skills, plugin packages): provenance checks, static and sandboxed dynamic inspection, version diffs, and a vetted baseline for MCP Bulwark to load at runtime.
