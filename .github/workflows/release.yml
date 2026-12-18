@@ -1,0 +1,279 @@
+# Tag vX.Y.Z -> signed, attested, reproducible release (spec 012, DESIGN.md
+# §11.2, T-09), mirroring MCP Bulwark's release workflow. The release stays
+# a draft until the released binary, run against the pushed image, has
+# passed the lab checks and the benchmark, and a second build matched.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+env:
+  IMAGE_NAME: ghcr.io/1337-llama/intake-tools
+jobs:
+  vuln:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Release only semver tags on commits on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: No reachable known vulnerability
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+
+  image:
+    # intake-tools, pushed and signed by digest; the binary is built after
+    # this and names the digest (§11.1).
+    needs: vuln
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # push the image
+      id-token: write # keyless signing
+      attestations: write
+    outputs:
+      ref: ${{ steps.push.outputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      - run: make image IMAGE=intake-tools:release
+      - id: push
+        name: Push by digest
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag intake-tools:release "$IMAGE_NAME:$TAG"
+          docker push "$IMAGE_NAME:$TAG"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE_NAME:$TAG")
+          case "$ref" in "$IMAGE_NAME"@sha256:*) ;; *) echo "unexpected digest reference $ref"; exit 1;; esac
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "digest=${ref#*@}" >> "$GITHUB_OUTPUT"
+      - name: Sign the image
+        env:
+          REF: ${{ steps.push.outputs.ref }}
+        run: cosign sign --yes "$REF"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: Image SBOM
+        env:
+          REF: ${{ steps.push.outputs.ref }}
+        run: mkdir -p dist-extra && syft "$REF" -o spdx-json=dist-extra/intake-tools.sbom.spdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-sbom
+          path: dist-extra/intake-tools.sbom.spdx.json
+
+  release:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # the draft release
+      id-token: write # keyless signing
+      attestations: write
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-sbom
+          path: dist-extra
+      - name: Versions for the release notes
+        run: |
+          go run ./cmd/intake version | awk '$1=="bulwark"{print "BULWARK_VERSION="$2} $1=="rule-table"{print "RULE_TABLE="$2}' >> "$GITHUB_ENV"
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.2
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INTAKE_TOOLS_IMAGE: ${{ needs.image.outputs.ref }}
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
+      - id: sums
+        name: Binary and archive checksums, for the reproducibility check
+        run: |
+          { echo 'sums<<EOF'; (cd dist && sha256sum ./*.tar.gz ./*/intake | sort -k2); echo EOF; } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/*.tar.gz
+            dist/checksums.txt
+            dist/checksums.txt.sigstore.json
+
+  reproducible:
+    # A second, independent build of the tag must match byte for byte.
+    needs: [image, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-sbom
+          path: dist-extra
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.2
+          args: release --clean --skip=publish,sign,sbom,validate
+        env:
+          INTAKE_TOOLS_IMAGE: ${{ needs.image.outputs.ref }}
+          BULWARK_VERSION: "-"
+          RULE_TABLE: "-"
+      - name: Compare with the release build
+        env:
+          SUMS: ${{ needs.release.outputs.sums }}
+        run: |
+          (cd dist && sha256sum ./*.tar.gz ./*/intake | sort -k2) > "$RUNNER_TEMP/again.txt"
+          printf '%s\n' "$SUMS" > "$RUNNER_TEMP/release.txt"
+          diff "$RUNNER_TEMP/release.txt" "$RUNNER_TEMP/again.txt"
+
+  verify:
+    # Verify what was built the way a user would, then run it against the
+    # pushed image: one review, one block, and the benchmark (published
+    # with the release, §10.1).
+    needs: [image, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write # attach bench.md to the draft
+      packages: read # pull the image before it is made public
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/rel
+      - name: Verify the signature, the checksums, and the image signature
+        env:
+          TAG: ${{ github.ref_name }}
+          REF: ${{ needs.image.outputs.ref }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          id="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/$TAG"
+          cd "$RUNNER_TEMP/rel"
+          cosign verify-blob --bundle checksums.txt.sigstore.json --certificate-identity "$id" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+          sha256sum --ignore-missing -c checksums.txt
+          mkdir -p "$RUNNER_TEMP/bin" && tar -xzf intake_*_linux_amd64.tar.gz -C "$RUNNER_TEMP/bin" intake
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          cosign verify --certificate-identity "$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$REF" > /dev/null
+          "$RUNNER_TEMP/bin/intake" version | tee "$RUNNER_TEMP/version.txt"
+          grep -qxF "tools-image $REF" "$RUNNER_TEMP/version.txt"
+      - name: The pinned Bulwark, signature required
+        run: |
+          REQUIRE_COSIGN=1 make bulwark
+          cp bin/linux-amd64/bulwark "$RUNNER_TEMP/bin/bulwark"
+      - name: Lab checks with the released binary and image
+        run: |
+          intake="$RUNNER_TEMP/bin/intake"
+          "$intake" check dir:lab/fixtures/npm-mcp-notes --script lab/scripts/npm-mcp-notes.yaml --out "$RUNNER_TEMP/benign"
+          set +e
+          "$intake" check dir:lab/corpus/m02-raw-ip-connect/package --script lab/corpus/m02-raw-ip-connect/script.yaml --out "$RUNNER_TEMP/blocked"
+          code=$?
+          set -e
+          test "$code" = 3
+      - name: Benchmark
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          "$RUNNER_TEMP/bin/intake" bench --corpus lab/corpus --out "$RUNNER_TEMP/bench"
+          cat "$RUNNER_TEMP/bench/bench.md" >> "$GITHUB_STEP_SUMMARY"
+          gh release upload "$TAG" "$RUNNER_TEMP/bench/bench.md" "$RUNNER_TEMP/bench/bench.json" -R "$GITHUB_REPOSITORY"
+
+  publish:
+    needs: [verify, reproducible]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/verified
+      - name: The draft holds exactly the files that were verified
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir "$RUNNER_TEMP/draft"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/draft" -p checksums.txt -p checksums.txt.sigstore.json
+          cmp "$RUNNER_TEMP/draft/checksums.txt" "$RUNNER_TEMP/verified/checksums.txt"
+          cmp "$RUNNER_TEMP/draft/checksums.txt.sigstore.json" "$RUNNER_TEMP/verified/checksums.txt.sigstore.json"
+      - name: Publish the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --draft=false -R "$GITHUB_REPOSITORY"
+
+  action:
+    # The Action as a catalog would use it, against the now-public release.
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Registry login (the image package may not be public yet)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - id: intake
+        uses: ./
+        with:
+          version: ${{ github.ref_name }}
+          subject: dir:lab/fixtures/npm-mcp-notes
+          script: lab/scripts/npm-mcp-notes.yaml
+          catalog: ${{ runner.temp }}/catalog
+      - name: Verdict
+        env:
+          VERDICT: ${{ steps.intake.outputs.verdict }}
+        run: test "$VERDICT" = review

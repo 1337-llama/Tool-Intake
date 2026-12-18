@@ -17,6 +17,7 @@ import (
 	"github.com/1337-llama/tool-intake/internal/report"
 	"github.com/1337-llama/tool-intake/internal/script"
 	"github.com/1337-llama/tool-intake/internal/subject"
+	"github.com/1337-llama/tool-intake/internal/version"
 )
 
 func init() { commands["bench"] = cmdBench }
@@ -31,7 +32,7 @@ func cmdBench(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	repeat := fs.Int("repeat", 2, "runs per fixture (2 checks NFR-005 reproducibility)")
 	out := fs.String("out", "", "result directory (default intake-bench/<run time>)")
 	bulwark := fs.String("bulwark", defaultBulwark(), "pinned static linux/amd64 bulwark binary")
-	tools := fs.String("tools-image", envOr("INTAKE_TOOLS_IMAGE", "intake-tools:dev"), "intake-tools image")
+	tools := fs.String("tools-image", envOr("INTAKE_TOOLS_IMAGE", version.ToolsImage), "intake-tools image")
 	extraCA := fs.String("extra-ca", os.Getenv("INTAKE_EXTRA_CA"), "CA bundle for the prefetch behind a TLS-intercepting proxy")
 	if err := fs.Parse(args); err != nil {
 		return ExitUsage
@@ -52,8 +53,8 @@ func cmdBench(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	if *out == "" {
 		*out = filepath.Join("intake-bench", time.Now().UTC().Format("2006-01-02T15-04-05Z"))
 	}
-	if fi, err := os.Stat(*bulwark); err != nil || !fi.Mode().IsRegular() {
-		fmt.Fprintf(stderr, "intake bench: Bulwark binary %q not found (build it with `make bulwark`, or pass --bulwark)\n", *bulwark)
+	bwSum, ok := pinnedBulwark("intake bench", *bulwark, stderr)
+	if !ok {
 		return ExitError
 	}
 	sock, err := engine.SocketFromEnv()
@@ -78,7 +79,7 @@ func cmdBench(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
 		return runCheck(ctx, check.Options{Request: req, Out: dir, Script: s, ToolsImage: *tools,
-			Bulwark: *bulwark, ExtraCA: *extraCA, Engine: eng})
+			Bulwark: *bulwark, BulwarkSHA256: bwSum, ExtraCA: *extraCA, Engine: eng})
 	}
 	r, err := bench.Run(ctx, c, bench.Options{Out: *out, Sets: sets, Repeat: *repeat, Runner: runner, Log: stderr})
 	if err != nil {

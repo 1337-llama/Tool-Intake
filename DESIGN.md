@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Status | **Approved** (2026-12-18, by the maintainer, decision 31). §1–§2 agreed in review; §3–§15 drafted and approved without section-by-section review at the maintainer's direction |
-| Version | 1.0.8 |
+| Version | 1.0.9 |
 | Last updated | 2026-12-18 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 1.0.9 | 2026-12-18 | Spec 012 build: release pipeline (image by digest, signed checksums, SBOMs, attestations, reproducibility check, verify-then-publish with the benchmark attached), GitHub Action and catalog workflow template; Bulwark taken from its signed v0.2.0 release and pinned by hash; linux/amd64 only for v0.1; decisions 32–34 (§11) |
 | 1.0.8 | 2026-12-18 | Spec 011 build: lab corpus of 25 fixtures and `intake bench`; detection and false-positive definitions, first measured numbers, and the gaps they show (§10.3); `bench` workflow |
 | 1.0.7 | 2026-12-18 | Spec 010 build: bundle suggestions, `export` and `publish` refuse `block`; NFR-003 round trip passes against Bulwark `enforce` with the suggested config and deny rule loaded (§6.3) |
 | 1.0.6 | 2026-12-18 | Spec 009 build: provenance with `sigstore-go`; PEP 740 `VERIFY:` resolved (converted to Sigstore bundles in Go, §5.3); `provenance.unavailable` when the trust root or registry can't be reached; publisher diff ignores the ref |
@@ -727,11 +728,12 @@ T-12 (observation rewrite) and T-11 (port hijack) each get a dedicated lab fixtu
 ### 11.1 Artifacts
 | Artifact | Content | Pinned by |
 |---|---|---|
-| `intake` binary | Static Go binary for Linux amd64/arm64 (macOS and Windows builds for best-effort local use, FR-020) | Release tag + checksum |
-| `intake-tools` image | `intake-analyze`, `intake-sinkhole`, `intake-replay` | Digest, named in the binary |
-| Runtime images | Node and Python runtimes with the pinned Bulwark (v0.2.0) added | Digest, named in the binary |
-| GitHub Action | Runs `intake check` and `intake publish` on catalog pull requests and writes the job summary | Release tag; the Action pins the binary by checksum |
-| JSON Schemas | `schemas/report.v1.json`, `schemas/script.v1.json` | Released with the binary |
+| `intake` binary | Static Go binary for Linux amd64 only in v0.1 (decision 32) | Release tag; `checksums.txt` signed keylessly |
+| `intake-tools` image | `intake-analyze`, `intake-sinkhole`, `intake-replay` (linux/amd64) | Digest, compiled into the binary (`intake version` prints it); signed with cosign |
+| Runtime images | The upstream Node and Python images, unchanged. Bulwark is not baked in: C3 gets a copy of the pinned binary and C5 a read-only bind (§5.1) | Digest, in the binary |
+| MCP Bulwark | The signed v0.2.0 release's linux/amd64 binary, fetched by `make bulwark` or the Action | SHA-256 of the archive and the binary; Intake refuses any other binary (decision 33) |
+| GitHub Action | `action.yml`: installs a verified release, runs `intake check` and `intake publish`, writes the job summary; never commits or pushes. The catalog workflow template opens the pull request | Used by commit SHA plus a `version` input; the Action checks the release's signature identity (decision 34) |
+| JSON Schemas | `schemas/report.v1.json` | In each archive. The per-subject script format is enforced by its parser; a `script.v1.json` schema is not shipped in v0.1 |
 
 ### 11.2 Release process (mirrors Bulwark's, decision 24)
 1. Tag `vX.Y.Z`; GoReleaser builds reproducibly (`-trimpath`, fixed `ldflags`, `SOURCE_DATE_EPOCH` from the commit).
@@ -739,6 +741,7 @@ T-12 (observation rewrite) and T-11 (port hijack) each get a dedicated lab fixtu
 3. SBOM per archive and per image (Syft, SPDX JSON).
 4. Keyless signing of checksums and images with Sigstore cosign, using the workflow's GitHub OIDC identity; build provenance with GitHub artifact attestations.
 5. The release notes name the Bulwark version and the rule-table version.
+6. The release stays a draft until three checks pass. First, a second build matches byte for byte. Second, a job verifies the signatures and checksums the way a user would, then runs the released binary against the pushed image: one `review`, one `block`, and `intake bench`, whose `bench.md` is attached. Third, the published draft must hold exactly the verified files. After publishing, the Action runs at the new tag. The steps are in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### 11.3 Where catalog runs happen (decision 25)
 - **Fresh GitHub-hosted Linux runner per run.** The runner is discarded after the job, which limits what a container escape (ATK-5) can reach and what it can persist.
@@ -812,6 +815,9 @@ T-12 (observation rewrite) and T-11 (port hijack) each get a dedicated lab fixtu
 | 29 | Command identity stays a documented manual host step; an argv-match, separate-UID, and stable-format proposal for Bulwark is drafted for the maintainer to file (settles Q5; Q7 folded into the proposal) | No Bulwark change needed for v0.1 | — | 2026-12-18 |
 | 30 | v0.1 calls no other scanners; importing GuardDog findings is a Later option (settles Q6) | Snyk Agent Scan sends descriptions to a remote API (against decision 22); GuardDog lacks agent-surface rules | — | 2026-12-18 |
 | 31 | Design approved; the maintainer authorized Claude to mark specs Ready and build autonomously, spec by spec, through reviewable pull requests. Three `VERIFY:` items are carried into specs as first tasks instead of blocking approval: PEP 740 in Go (spec 009, resolved), cgroup v2 path (spec 005, resolved in spec 006 CI), `--storage-opt size` (spec 004) | Maintainer's decision in the project thread | — | 2026-12-18 |
+| 32 | v0.1 ships `intake` for linux/amd64 only (amends §11.1 and decision 24's platform list) | The sandbox helpers and the Bulwark binary that run in the containers are linux/amd64, and the pinned runtime images resolve per platform; other hosts would need multi-arch images and testing that v0.1 doesn't have. Shipping binaries that don't work there would overstate support | — | 2026-12-18 |
+| 33 | Bulwark comes from its signed release, not a source build. `make bulwark` and the Action check the keyless signature on its `checksums.txt` (Bulwark's release workflow at the tag), the archive hash, and the binary hash. `intake check` and `intake bench` refuse any other binary unless `INTAKE_BULWARK_UNPINNED=1`, and `run.json` records the hash | T-09: the binary that fingerprints every tool must be the one the release names. The whole Docker suite was rerun with the release binary | — | 2026-12-18 |
+| 34 | The Action verifies the Intake release it installs (cosign identity = this repository's release workflow at the tag) and takes the version as an input. It runs only on Linux x64, never receives the workflow token, and publishes only when the verdict isn't `block` | Pinning an action by commit hides its tag, so the version must be explicit. Signature identity beats a checksum written into the Action, which can't name artifacts built after its own commit | — | 2026-12-18 |
 
 ### 14.2 Open questions (Q1–Q4 from IDEA.md)
 - Q1 **Settled by decision 26** (Go, ADR-0003)

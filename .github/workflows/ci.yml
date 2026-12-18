@@ -33,5 +33,35 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - run: docker version && docker info --format 'cgroup v{{.CgroupVersion}} driver {{.CgroupDriver}} storage {{.Driver}}'
-      - run: make docker-test
+      - run: REQUIRE_COSIGN=1 make docker-test
+
+  # The GitHub Action from this checkout (spec 012): one review, one block.
+  action:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - id: benign
+        uses: ./
+        with:
+          install: source
+          subject: dir:lab/fixtures/npm-mcp-notes
+          script: lab/scripts/npm-mcp-notes.yaml
+          catalog: ${{ runner.temp }}/catalog
+      - id: blocked
+        continue-on-error: true
+        uses: ./
+        with:
+          install: source
+          subject: dir:lab/corpus/m02-raw-ip-connect/package
+          script: lab/corpus/m02-raw-ip-connect/script.yaml
+      - name: Outcomes
+        env:
+          BENIGN: ${{ steps.benign.outputs.verdict }}
+          BLOCKED: ${{ steps.blocked.outputs.verdict }}
+          BLOCKED_OUTCOME: ${{ steps.blocked.outcome }}
+        run: test "$BENIGN" = review && test "$BLOCKED" = block && test "$BLOCKED_OUTCOME" = failure

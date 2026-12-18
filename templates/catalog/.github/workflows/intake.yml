@@ -1,0 +1,61 @@
+# Catalog intake workflow (Tool Intake spec 012, DESIGN.md UC-01, §11.3).
+# Copy into the catalog repository, then replace both RELEASE values with a
+# Tool Intake release tag and that tag's commit SHA.
+#
+# A person starts it with a subject; a fresh GitHub-hosted runner vets the
+# package, and, unless the verdict is block, a pull request adds the version
+# directory for CODEOWNERS to review. The token can open pull requests; the
+# branch protection in README.md keeps it from merging or pushing to the
+# default branch (T-19). It is never passed to the Tool Intake step (T-15).
+name: intake
+on:
+  workflow_dispatch:
+    inputs:
+      subject:
+        description: "npm:<name>@<exact-version> or pypi:<name>@<exact-version>"
+        required: true
+      script:
+        description: "Per-subject script in this repository (optional)"
+        required: false
+        default: ""
+permissions:
+  contents: read
+jobs:
+  intake:
+    runs-on: ubuntu-24.04 # fresh, discarded after the job (DESIGN.md §11.3)
+    timeout-minutes: 30
+    permissions:
+      contents: write # push the request branch
+      pull-requests: write # open the pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: intake
+        uses: 1337-llama/tool-intake@RELEASE_COMMIT_SHA # RELEASE_TAG
+        with:
+          version: RELEASE_TAG
+          subject: ${{ inputs.subject }}
+          script: ${{ inputs.script }}
+      - name: Open a pull request
+        if: steps.intake.outputs.version-dir != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUBJECT: ${{ inputs.subject }}
+          VERDICT: ${{ steps.intake.outputs.verdict }}
+          VERSION_DIR: ${{ steps.intake.outputs.version-dir }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          branch="intake/$(printf '%s' "$SUBJECT" | tr -c 'A-Za-z0-9._-' '-')-$GITHUB_RUN_ID"
+          git switch -c "$branch"
+          git add -- "$VERSION_DIR"
+          git -c user.name="tool-intake[bot]" -c user.email="tool-intake@users.noreply.example.com" \
+            commit -q -m "Intake: $SUBJECT ($VERDICT)"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
+          {
+            printf 'Tool Intake verdict: **%s** for `%s`.\n\n' "$VERDICT" "$SUBJECT"
+            printf 'Read `%s/report.md` before approving. A merged pull request is the approval; nothing reaches an agent host until its operator applies the bundle (UC-07).\n\n' "$VERSION_DIR"
+            printf 'Run: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } > "$RUNNER_TEMP/body.md"
+          gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="Intake: $SUBJECT ($VERDICT)" \
+            -f head="$branch" -f base="$BASE" -F body=@"$RUNNER_TEMP/body.md" --jq .html_url

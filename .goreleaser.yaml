@@ -1,0 +1,67 @@
+# Release build (spec 012, DESIGN.md §11.2), mirroring MCP Bulwark's:
+# reproducible (-trimpath, fixed ldflags, CGO off, every timestamp from the
+# commit), one SPDX SBOM per archive, checksums signed keylessly.
+# INTAKE_TOOLS_IMAGE is the intake-tools image pushed by digest earlier in
+# the same workflow; the binary names it (§11.1).
+version: 2
+project_name: intake
+
+before:
+  hooks:
+    - sh -c 'case "$INTAKE_TOOLS_IMAGE" in *@sha256:*) ;; *) echo "INTAKE_TOOLS_IMAGE must name an image by digest" >&2; exit 1;; esac'
+
+builds:
+  - id: intake
+    main: ./cmd/intake
+    binary: intake
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/1337-llama/tool-intake/internal/version.Intake={{ .Version }}
+      - -X github.com/1337-llama/tool-intake/internal/version.ToolsImage={{ .Env.INTAKE_TOOLS_IMAGE }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    # v0.1 runs its sandbox only on Linux x64 with Docker Engine: the helpers
+    # in intake-tools and the pinned Bulwark are linux/amd64 (decision 32).
+    goos: [linux]
+    goarch: [amd64]
+
+archives:
+  - id: intake
+    ids: [intake]
+    name_template: "intake_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    builds_info: {mtime: "{{ .CommitDate }}"}
+    files:
+      - {src: README.md, info: {mtime: "{{ .CommitDate }}"}}
+      - {src: "schemas/*.json", info: {mtime: "{{ .CommitDate }}"}}
+
+checksum:
+  name_template: checksums.txt
+  extra_files:
+    - glob: dist-extra/intake-tools.sbom.spdx.json
+
+sboms: # one SPDX JSON SBOM per archive, by Syft
+  - artifacts: archive
+
+signs: # keyless: the workflow's OIDC identity, no stored key
+  - cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--bundle=${signature}", "--yes", "${artifact}"]
+
+release:
+  draft: true # published only after the verify and reproducible jobs pass
+  extra_files:
+    - glob: dist-extra/intake-tools.sbom.spdx.json
+  header: |
+    Tool Intake {{ .Tag }}. Runs MCP Bulwark {{ .Env.BULWARK_VERSION }} in the sandbox; verdict rule table v{{ .Env.RULE_TABLE }}; sandbox helpers in `{{ .Env.INTAKE_TOOLS_IMAGE }}` (signed with cosign, with a build attestation).
+
+    Verify before use: `checksums.txt` is signed keylessly by this repository's release workflow (`checksums.txt.sigstore.json`), each archive has an SPDX SBOM and a GitHub build attestation, and the benchmark over the lab corpus is attached as `bench.md`. A report with no findings is not a safety guarantee; every report lists what its checks can't detect.
+  prerelease: auto
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
+
+changelog:
+  disable: true

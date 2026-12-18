@@ -32,7 +32,7 @@ func TestUsage(t *testing.T) {
 // Verifies: spec 001 AC-2
 func TestVersion(t *testing.T) {
 	code, out, _ := run("version")
-	if code != ExitOK || !strings.Contains(out, "bulwark 0.2.0") || !strings.Contains(out, "rule-table 1") {
+	if code != ExitOK || !strings.Contains(out, "bulwark 0.2.0") || !strings.Contains(out, "rule-table 1") || !strings.Contains(out, "tools-image intake-tools:dev") || !strings.Contains(out, "bulwark-sha256 a124e39f") {
 		t.Errorf("%d %q", code, out)
 	}
 }
