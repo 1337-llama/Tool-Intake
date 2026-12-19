@@ -3,15 +3,16 @@
 ## Document control
 | Field | Value |
 |---|---|
-| Status | Draft (§1–§2 agreed; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
-| Version | 0.2.3 |
-| Last updated | 2026-12-16 |
+| Status | Draft (§1–§2 agreed, §3 drafted; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
+| Version | 0.3.0 |
+| Last updated | 2026-12-17 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
 
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 0.3.0 | 2026-12-17 | §3 drafted: actors (CI as a system actor), eight use cases in tables with FR traces, UC-01 sequence diagram; new UC-06 (reject) and UC-07 (apply bundle to Bulwark), UC-08 Later; FR-020 (report records host isolation level); decisions 6–10 |
 | 0.2.3 | 2026-12-16 | ADR-0001 (reuse Bulwark in the sandbox) and ADR-0002 (Git catalog repo) written and linked from decisions 3 and 4; T-12 (subject rewrites Bulwark's observation inside the sandbox) and Q10 added |
 | 0.2.2 | 2026-12-16 | `VERIFY:` sweep ([research note](docs/research/2026-12-verify-sweep.md)): Bulwark fingerprints-file, `command_digest`, and versioning behavior read from its code; npm, PyPI, and MCP registry provenance documented with exact commands and endpoints; FR-005 corrected for MCP 2026-07-28 (no `initialize`); sandbox experiment shows an `--internal` network can't see raw-IP connections (§5.2); T-10, T-11 and Q7–Q9 added |
 | 0.2.1 | 2026-12-10 | Moved to its own repository; workflow links now point inside this repo. Review fixes: provenance (FR-002, spec 009) moved into v0.1 at M4; NFR-004/005/008 traced to specs; settled §5.4 question and `--egress` flag reworded; Windows added to decision 2; IDEA risk R3 carried as Q6 |
@@ -94,6 +95,7 @@ Every approval is a human decision, made by reviewing the catalog pull request. 
 | FR-012 | The project shall include a lab corpus of benign and malicious (harmless, labeled) packages, and a benchmark command that reports detection and false-positive rates. | MVP | G6 |
 | FR-017 | The system shall write a run's report and handoff bundle into a catalog repo working tree (`<ecosystem>/<name>/<version>/`) ready for a pull request, and shall never commit, push, or merge on its own. | MVP | G4, G5 |
 | FR-018 | By default the sandbox shall have no route to any external network; all DNS and TCP traffic shall reach only the sinkhole. | MVP | G3 |
+| FR-020 | The report shall record the host OS and container runtime, and, when the host is not Linux with Docker Engine, state on its first line that isolation is not guaranteed. | MVP | G3, decision 2 |
 | FR-013 | Intake reports shall be signed (Sigstore), and Bulwark shall be able to verify a report before approving. | Later | G5 |
 | FR-014 | The system shall vet container images and Git sources. | Later | — |
 | FR-015 | The system shall vet agent skill bundles (instruction files plus scripts). | Later | — |
@@ -125,13 +127,121 @@ Still open (not blocking §3–§4; close before the design review):
 
 ---
 
-## 3. Users and use cases 📝
-Seed use cases:
-- **UC-01** A platform engineer requests a new MCP server. CI runs Intake, the reviewer reads the report, approves, and the bundle is applied to the team's Bulwark configuration.
-- **UC-02** A new version of an approved server is published. Intake diffs it against the baseline and highlights a new tool that sends email.
-- **UC-03** A developer runs `intake check npm:<package>@<version>` locally before trying a server.
-- **UC-04** A package has a postinstall script that contacts an unknown host. The install-phase network log shows the attempt and the verdict is `block`.
-- **UC-05** A maintainer runs the benchmark to measure a new static rule's false-positive rate.
+## 3. Users and use cases 🌱
+
+> Drafted 2026-12-17 from the recommended answers to the §3 questions (decisions 6–10). Awaiting the maintainer's review before it is marked ✅.
+
+### 3.1 Actors
+| Actor | Kind | Goal | Trust |
+|---|---|---|---|
+| Platform / AI enablement engineer | Person (primary) | Offer an approved catalog of agent tools; apply approved bundles to Bulwark | Trusted; owns the catalog repo and the host Bulwark configuration |
+| Security reviewer | Person | Approve or reject a subject quickly, on evidence | Trusted; a CODEOWNER of the catalog repo |
+| Developer using agents | Person | Know whether a server is worth trying before installing it | Trusted for their own machine only; their local verdict approves nothing |
+| CI system | System | Run `intake check` and `intake publish` on every catalog request, attach the report to the pull request | Trusted to run Intake; **never** commits, merges, or approves (FR-017) |
+| Subject package | Untrusted input | — | Hostile by assumption. Its abuse cases live in §7, not here (decision 10) |
+
+### 3.2 Use-case summary
+| ID | Use case | Primary actor | Priority | Traces to |
+|---|---|---|---|---|
+| UC-01 | Vet and approve a new server | Platform engineer, CI, reviewer | MVP | FR-001–FR-011, FR-017, FR-018 |
+| UC-02 | Review an update to an approved server | Reviewer | MVP | FR-008, FR-009, FR-017 |
+| UC-03 | Check a server locally before trying it | Developer | MVP | FR-001–FR-010, FR-020 |
+| UC-04 | Block a package that phones home at install | CI, reviewer | MVP | FR-006, FR-009, FR-018 |
+| UC-05 | Measure a rule change with the benchmark | Maintainer | MVP | FR-012, NFR-004 |
+| UC-06 | Reject a subject | Reviewer | MVP | FR-009, FR-017 |
+| UC-07 | Apply an approved bundle to Bulwark | Platform engineer | MVP | FR-011, NFR-003 |
+| UC-08 | Vet a server that needs network at run time | Platform engineer | Later | FR-019 |
+
+### 3.3 Use cases
+
+**UC-01 Vet and approve a new server**
+| | |
+|---|---|
+| Trigger | A platform engineer opens a catalog request for `npm:@example/mcp-notes@1.4.2` |
+| Preconditions | Catalog repo with branch protection and CODEOWNERS (ADR-0002); CI runner with Linux + Docker Engine |
+| Main flow | 1. CI runs `intake check npm:@example/mcp-notes@1.4.2`. 2. Intake resolves the exact version and integrity hash, verifies provenance, and runs static checks without executing subject code. 3. The sandbox runs the install phase, then the run phase under `bulwark wrap`, with the scripted MCP session. 4. Intake computes the verdict. 5. CI runs `intake publish --catalog .`, which writes `npm/@example/mcp-notes/1.4.2/` (report + handoff bundle) into the working tree. 6. CI opens a pull request and posts the verdict summary. 7. The reviewer reads the report and merges. |
+| Alternate flows | 1a. A version range or dist-tag is requested → Intake refuses (FR-001), exit code 2. 4a. Verdict `block` → CI marks the check failed (exit 3); the reviewer can still read the report, but see UC-04. 7a. The reviewer rejects → UC-06 |
+| Outcome | The merged directory is the approval record and the new baseline. Nothing reaches a host until UC-07 |
+
+**UC-02 Review an update to an approved server**
+| | |
+|---|---|
+| Trigger | `@example/mcp-notes@1.5.0` is published; a platform engineer requests it |
+| Preconditions | `1.4.2` is approved on the catalog's default branch |
+| Main flow | 1–5 as UC-01. 6. Intake loads the baseline (`1.4.2`) and adds a diff: a new tool `send_email`, a new dependency, and a new DNS lookup for `smtp.example.com`. 7. Any diff makes the verdict at least `review` (§5.4). 8. The reviewer reads the diff section first and decides |
+| Alternate flows | 6a. No baseline exists → the report says so and the run is treated as UC-01 |
+| Outcome | Approval of `1.5.0` is a separate, explicit decision; `1.4.2` stays approved until removed |
+
+**UC-03 Check a server locally before trying it**
+| | |
+|---|---|
+| Trigger | A developer runs `intake check npm:@example/mcp-notes@1.4.2` on their own machine |
+| Preconditions | Docker available. No catalog, so no baseline |
+| Main flow | 1–4 as UC-01. 5. Intake prints the Markdown report and writes the JSON report to `--out` |
+| Alternate flows | 5a. The host is not Linux with Docker Engine (for example macOS or Windows with Docker Desktop) → the run continues, and the report's first line says isolation is **not guaranteed** on this host (decision 9, FR-020) |
+| Outcome | Information only. A local run approves nothing and writes nothing to any catalog |
+
+**UC-04 Block a package that phones home at install**
+| | |
+|---|---|
+| Trigger | A requested package has a `postinstall` script that connects to `203.0.113.7:443` |
+| Main flow | 1. Static checks flag the install script (high if it uses network APIs). 2. In the install phase, the connection reaches the sinkhole, which records the original destination; nothing leaves the sandbox (FR-018). 3. The verdict is `block` (§5.4: network attempt during install). 4. CI fails the check; the report names the script, the destination, and the phase |
+| Alternate flows | 2a. The script resolves a name first → the DNS query and the connection are both recorded and linked. 2b. The script detects the sandbox and does nothing → no network finding; the static finding still makes the verdict at least `review`, and the report's limits section names sandbox evasion (NFR-006) |
+| Depends on | The sinkhole seeing raw-IP connections: §14.2 Q9 |
+
+**UC-05 Measure a rule change with the benchmark**
+| | |
+|---|---|
+| Trigger | The maintainer adds or changes a static rule |
+| Main flow | 1. `intake bench --corpus lab/corpus`. 2. Intake runs every labeled package and reports detection and false-positive rates (with confidence intervals) and per-package run time. 3. The maintainer compares with the previous release's published numbers |
+| Outcome | A rule ships only with its effect on both rates recorded |
+
+**UC-06 Reject a subject**
+| | |
+|---|---|
+| Trigger | The reviewer decides not to approve, whatever the verdict |
+| Main flow | 1. The reviewer closes the catalog pull request with a comment giving the reason. 2. Nothing is merged, so the baseline does not change |
+| Outcome | The closed pull request is the rejection record. A later request for the same version runs again from scratch. Hosts can only run approved versions, because Bulwark in `enforce` hides tools that were never approved |
+
+**UC-07 Apply an approved bundle to Bulwark**
+| | |
+|---|---|
+| Trigger | A catalog pull request is merged |
+| Preconditions | The host runs the Bulwark version named in `bulwark-version.txt` |
+| Main flow | 1. The platform engineer adds the launch command from `launch.txt` to the agent's configuration, wrapped by `bulwark wrap --mode enforce --server-id <id>`. 2. The first start records Bulwark's own observation; all tools stay hidden. 3. `bulwark tools approve --server-id <id> --all --fingerprints fingerprints.json`. 4. `bulwark tools diff --server-id <id> --command`, check `argv` against `launch.txt`, then approve the command by its host digest. 5. Optionally copy reviewed parts of `suggested-config.yaml` and `suggested-deny.rego` into trusted configuration |
+| Alternate flows | 3a. An item has a high finding → Bulwark skips it; the operator approves it alone after reading `tools diff`. 3b. An item's host fingerprint differs from the bundle → it stays hidden; this is a T-05 signal and is investigated, not overridden |
+| Outcome | Every vetted tool is visible in `enforce` mode (NFR-003); anything else stays hidden |
+
+**UC-08 Vet a server that needs network at run time** *(Later, FR-019)*
+A server that calls a remote API can't be fully exercised without egress. In v0.1 the report lists which scripted calls failed for lack of network (§2.3). Later, the run takes `--allow-host` and the sinkhole forwards to those hosts only, logging every connection.
+
+### 3.4 UC-01 sequence
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor PE as Platform engineer
+  participant CI
+  participant IN as Intake
+  participant SB as Sandbox (subject + Bulwark)
+  participant CAT as Catalog repo
+  actor RV as Security reviewer
+  PE->>CAT: Request npm:@example/mcp-notes@1.4.2
+  CAT->>CI: Trigger
+  CI->>IN: intake check
+  IN->>IN: Resolve, fetch, provenance, static checks (no subject code runs)
+  IN->>SB: Install phase, then run phase under bulwark wrap
+  SB-->>IN: Observation, activity logs, sinkhole log
+  IN->>IN: Verdict + report + handoff bundle
+  CI->>IN: intake publish --catalog
+  IN->>CAT: Write npm/@example/mcp-notes/1.4.2/ (working tree only)
+  CI->>CAT: Open pull request with verdict summary
+  RV->>CAT: Review report, merge (approve) or close (reject)
+```
+
+**Questions to resolve** (non-blocking for §4)
+1. UC-01 step 6: should CI open the pull request itself, or only push a branch for the engineer to open? (Recommendation: CI opens it; FR-017 only forbids Intake committing and merging.)
+2. UC-06: should rejections also be recorded in the catalog (for example a `rejected.md` on a side branch) so repeat requests are visible? (Recommendation: not in v0.1; closed pull requests are searchable.)
 
 ---
 
@@ -321,6 +431,11 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 | 3 | Reuse MCP Bulwark by running `bulwark wrap` inside the sandbox, pinned per Intake release | Fingerprints match Bulwark's exactly, its analyzers come for free, and `tools approve --all --fingerprints` needs no Bulwark change | [ADR-0001](docs/adr/0001-reuse-bulwark-in-sandbox.md) | 2026-12-09 |
 | 4 | Approvals and baselines live in a Git catalog repo; a merged pull request is the approval | Auditable, reviewable, fits CODEOWNERS; Intake never commits or merges itself | [ADR-0002](docs/adr/0002-git-catalog-repo.md) | 2026-12-09 |
 | 5 | Sandbox has no egress by default; a sinkhole records DNS and TCP attempts | No real traffic leaves, but install-time phone-home attempts are still visible. Allowlisted egress is Later | — | 2026-12-09 |
+| 6 | §3 actors: the three IDEA personas plus CI as a system actor; the subject is untrusted input, not an actor | CI is where most runs happen, and its limits (never commits or merges) need to be explicit | — | 2026-12-17 |
+| 7 | Use cases written as tables (trigger, flow, alternates, outcome, traces) with one sequence diagram for UC-01 | Compact, traceable to FRs, and consistent with the rest of the document | — | 2026-12-17 |
+| 8 | Add UC-06 (reject) and UC-07 (apply bundle to Bulwark) to the MVP; network-dependent servers (UC-08) are Later | Rejection and the host handoff are part of every real approval; egress forwarding is already Later (FR-019) | — | 2026-12-17 |
+| 9 | Local checks on non-Linux hosts run, with the report flagging that isolation is not guaranteed (FR-020) | Keeps UC-03 useful for developers on Docker Desktop without overstating isolation (decision 2) | — | 2026-12-17 |
+| 10 | Abuse cases stay in §7; §3 only links to them | One place for threats avoids drift between sections | — | 2026-12-17 |
 
 ### 14.2 Open questions (Q1–Q4 from IDEA.md)
 - Q1 Language (seeded as Go in §2.3; confirm by ADR)
@@ -337,7 +452,7 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 ## 15. Spec backlog (draft)
 | Spec | Title | Traces to | Milestone |
 |---|---|---|---|
-| 001 | Repo skeleton, CLI frame, report schema | FR-010, NFR-006, NFR-008 | M1 |
+| 001 | Repo skeleton, CLI frame, report schema | FR-010, FR-020, NFR-006, NFR-008 | M1 |
 | 002 | Resolver + fetcher with limits | FR-001, NFR-007, T-02, T-03 | M1 |
 | 003 | Static checks (install scripts, dynamic eval, spawning) | FR-003, FR-004 | M1 |
 | 004 | Sandbox runner: install phase, sinkhole, activity logs | FR-005, FR-006, FR-018, NFR-001, NFR-002 | M2 |
