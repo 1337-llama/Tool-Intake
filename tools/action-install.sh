@@ -28,7 +28,7 @@ release)
     curl -fsSL --retry 3 -o "$work/$f" "$base/$f"
   done
   cosign verify-blob --bundle "$work/checksums.txt.sigstore.json" \
-    --certificate-identity "https://github.com/1337-llama/tool-intake/.github/workflows/release.yml@refs/tags/$v" \
+    --certificate-identity "https://github.com/1337-llama/Tool-Intake/.github/workflows/release.yml@refs/tags/$v" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     "$work/checksums.txt"
   (cd "$work" && sha256sum --ignore-missing -c checksums.txt | grep -qx "$archive: OK")

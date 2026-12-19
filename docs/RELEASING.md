@@ -6,7 +6,7 @@ The `release` workflow (`.github/workflows/release.yml`, spec 012) does the work
 
 1. **Before the first release**, after the first image push, make the `intake-tools` package on ghcr.io public. Without that, users' runs can't pull the sandbox image. The workflow's own jobs log in, so they can't catch this.
 2. Make sure `main` is green, including the `bench` workflow if the rules or the corpus changed.
-3. Tag a commit on `main`, for example `git tag -s v0.1.0 && git push origin v0.1.0`. The workflow refuses tags that aren't semver or that point to commits not on `main`.
+3. Tag a commit on `main`, for example `git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0`. The workflow refuses tags that aren't semver or that point to commits not on `main`.
 4. The workflow then runs these jobs:
    - **vuln**: `govulncheck` must find no reachable vulnerability.
    - **image**: builds `intake-tools`, pushes it by digest, signs it with cosign (keyless, the workflow's identity), attests its provenance, and writes an SPDX SBOM.
@@ -30,7 +30,7 @@ VERSION=v0.1.0
 base=https://github.com/1337-llama/tool-intake/releases/download/$VERSION
 curl -fsSLO "$base/checksums.txt" -fsSLO "$base/checksums.txt.sigstore.json" -fsSLO "$base/intake_${VERSION#v}_linux_amd64.tar.gz"
 cosign verify-blob --bundle checksums.txt.sigstore.json \
-  --certificate-identity "https://github.com/1337-llama/tool-intake/.github/workflows/release.yml@refs/tags/$VERSION" \
+  --certificate-identity "https://github.com/1337-llama/Tool-Intake/.github/workflows/release.yml@refs/tags/$VERSION" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
 sha256sum --ignore-missing -c checksums.txt
 ```
