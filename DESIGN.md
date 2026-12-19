@@ -483,6 +483,8 @@ intake publish <run-dir> --catalog DIR          # writes report + bundle into th
 intake export  <run-dir> --bulwark DIR          # writes the handoff bundle only
 intake bench   [--corpus lab/corpus]            # detection and false-positive rates, run times
 intake gc                                       # removes containers and images left by crashed runs
+intake render  <report.json>                     # re-renders report.md from report.json, offline
+intake version                                  # Intake, pinned Bulwark, and rule-table versions
 ```
 `--allow-host HOST…` arrives with FR-019 (Later). Exit codes follow Bulwark: 0 success, 1 error, 2 usage, 3 `block` verdict.
 

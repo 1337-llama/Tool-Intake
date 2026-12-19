@@ -1,0 +1,7 @@
+# Specs
+
+One vertical slice per spec, built in the order of DESIGN.md §15. Each has `spec.md` (what and why, EARS acceptance criteria), `plan.md` (how), and `tasks.md` (test-first checklist).
+
+| Spec | Title | Status |
+|---|---|---|
+| [001](001-cli-report/spec.md) | CLI frame, report schema v1, run manifest, terminal-safe rendering | Done |

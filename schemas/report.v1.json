@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/1337-llama/tool-intake/schemas/report.v1.json",
+  "title": "Tool Intake report, schema v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "intake_version", "rule_table_version", "bulwark_version", "host", "subject", "provenance", "checks_run", "checks_skipped", "findings", "verdict", "limits"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "run_id": {"type": "string", "pattern": "^run_[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z_[0-9a-f]{4}$"},
+    "intake_version": {"type": "string"},
+    "rule_table_version": {"type": "integer", "minimum": 1},
+    "bulwark_version": {"type": "string"},
+    "images": {"type": ["object", "null"], "additionalProperties": {"type": "string"}},
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "runtime", "isolation"],
+      "properties": {
+        "os": {"type": "string"},
+        "runtime": {"type": "string"},
+        "isolation": {"enum": ["guaranteed", "not-guaranteed"]}
+      }
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ecosystem", "name", "version", "integrity"],
+      "properties": {
+        "ecosystem": {"enum": ["npm", "pypi", "dir"]},
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "file": {"type": "string"},
+        "integrity": {"type": "string"}
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {"enum": ["verified", "none", "failed", "not-applicable", "not-checked"]},
+        "signed_by": {"type": "string"},
+        "claims_repo": {"type": "string"},
+        "match": {"type": "boolean"}
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "refused"],
+      "properties": {
+        "count": {"type": "integer", "minimum": 0},
+        "lockfile": {"type": "string"},
+        "refused": {"type": ["array", "null"], "items": {"type": "string"}}
+      }
+    },
+    "checks_run": {"type": "array", "items": {"type": "string"}},
+    "checks_skipped": {"type": "array", "items": {"$ref": "#/$defs/skipped"}},
+    "findings": {"type": ["array", "null"], "items": {"$ref": "#/$defs/finding"}},
+    "observed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tools", "prompts", "resource_templates", "process_sampling_ms"],
+      "properties": {
+        "tools": {"type": "integer", "minimum": 0},
+        "prompts": {"type": "integer", "minimum": 0},
+        "resource_templates": {"type": "integer", "minimum": 0},
+        "process_sampling_ms": {"type": "integer", "minimum": 0}
+      }
+    },
+    "diff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseline"],
+      "properties": {
+        "baseline": {"type": ["string", "null"]},
+        "changes": {"type": "array", "items": {"$ref": "#/$defs/change"}}
+      }
+    },
+    "verdict": {"enum": ["block", "review", "no-findings"]},
+    "limits": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "skipped": {
+      "type": "object", "additionalProperties": false, "required": ["id", "reason"],
+      "properties": {"id": {"type": "string"}, "reason": {"type": "string"}}
+    },
+    "finding": {
+      "type": "object", "additionalProperties": false, "required": ["id", "check", "severity", "detail"],
+      "properties": {
+        "id": {"type": "string"},
+        "check": {"type": "string"},
+        "phase": {"enum": ["static", "install", "run", "recompute", "provenance", "prefetch"]},
+        "severity": {"enum": ["low", "medium", "high"]},
+        "detail": {"type": "string"},
+        "evidence": {"type": "string"}
+      }
+    },
+    "change": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "item"],
+      "properties": {"kind": {"enum": ["added", "removed", "changed"]}, "item": {"type": "string"}, "detail": {"type": "string"}}
+    }
+  }
+}
