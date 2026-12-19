@@ -25,3 +25,7 @@ The catalog is only as strong as these settings. Check them before relying on it
 | `observed.json`, `package-lock.json` or `requirements.lock`, `evidence/` | Baseline for the next version's diff; evidence for reviewers |
 
 A report with no findings means no findings with the checks it lists. It is not a safety guarantee.
+
+## Requesting a package
+
+Run the **intake** workflow (`.github/workflows/intake.yml`, copied from Tool Intake's `templates/catalog/`) with an exact subject such as `npm:@example/mcp-notes@1.4.2`, and optionally a per-subject script committed to this repository. A fresh GitHub-hosted runner vets the package with the Tool Intake Action. If the verdict is not `block`, a pull request adds the version directory, and the job summary shows the report either way. Self-hosted runners are acceptable only if each one runs a single job and is then destroyed.

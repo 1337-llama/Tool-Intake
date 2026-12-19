@@ -1,10 +1,14 @@
 .PHONY: test build image bulwark docker-test bench
 IMAGE ?= intake-tools:dev
 
-# The pinned MCP Bulwark (DESIGN.md §5.1; v0.2.0). Spec 012 switches this to
-# the signed release binary.
-BULWARK_REPO ?= https://github.com/1337-llama/robust-mcp-bulwark
-BULWARK_REF ?= 0ee8948746ee7525b394b6260ee0909abe37ac17
+# The pinned MCP Bulwark (DESIGN.md §5.1, §2.3): the signed v0.2.0 release.
+# `make bulwark` downloads the linux/amd64 archive and checks it against
+# these hashes; intake refuses any other binary (T-09). The release's
+# checksums.txt is also signed keylessly; tools/verify-bulwark.sh checks that
+# signature with cosign when cosign is installed (CI and the Action do).
+BULWARK_VERSION ?= 0.2.0
+BULWARK_ARCHIVE_SHA256 ?= c4580373ecb5166f64f03b26b5ec29958a9806113a21277e4b977cd2f4a46a16
+BULWARK_BINARY_SHA256 ?= a124e39f8f576fd3980aa78b156dbe7c18cce611a9e535f47748c7fc77ff4eb2
 
 test:
 	test -z "$$(gofmt -l cmd internal)"
@@ -12,7 +16,7 @@ test:
 	go test ./...
 
 build:
-	go build -trimpath -o bin/intake ./cmd/intake
+	CGO_ENABLED=0 go build -trimpath -o bin/intake ./cmd/intake
 	CGO_ENABLED=0 go build -trimpath -o bin/intake-analyze ./cmd/intake-analyze
 
 # The sandbox helpers are static Linux binaries copied into intake-tools.
@@ -22,13 +26,8 @@ image:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o bin/linux-amd64/intake-replay ./cmd/intake-replay
 	docker build $(DOCKER_BUILD_FLAGS) -f images/intake-tools/Dockerfile -t $(IMAGE) .
 
-# A static linux/amd64 Bulwark built from the pinned commit. Bulwark's
-# go.mod selects its own Go toolchain (GOTOOLCHAIN=auto).
 bulwark:
-	test -d bin/bulwark-src/.git || git clone --filter=blob:none --no-checkout $(BULWARK_REPO) bin/bulwark-src
-	git -C bin/bulwark-src fetch --depth 1 origin $(BULWARK_REF)
-	git -C bin/bulwark-src checkout --detach $(BULWARK_REF)
-	cd bin/bulwark-src && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=auto go build -trimpath -o ../linux-amd64/bulwark ./cmd/bulwark
+	BULWARK_VERSION=$(BULWARK_VERSION) BULWARK_ARCHIVE_SHA256=$(BULWARK_ARCHIVE_SHA256) BULWARK_BINARY_SHA256=$(BULWARK_BINARY_SHA256) tools/verify-bulwark.sh bin/linux-amd64
 
 # Isolation and phase tests against a real Docker Engine (specs 004 to 006).
 # Behind a TLS-intercepting proxy, set INTAKE_EXTRA_CA to its CA bundle.

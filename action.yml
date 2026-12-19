@@ -1,0 +1,76 @@
+# Tool Intake as a GitHub Action (spec 012, DESIGN.md §11). It installs a
+# verified Intake release and the pinned MCP Bulwark, runs `intake check`,
+# writes the report to the job summary, and, unless the verdict is block,
+# runs `intake publish` into the catalog working tree. It never commits,
+# pushes, or opens a pull request (FR-017); the calling workflow does that
+# with its own token, which this action never sees (T-15).
+name: Tool Intake
+description: Vet an MCP server package in a sandbox before install and write the approved version into a catalog working tree.
+inputs:
+  subject:
+    description: "npm:<name>@<exact-version>, pypi:<name>@<exact-version>, or dir:<path>"
+    required: true
+  script:
+    description: Per-subject script (YAML, DESIGN.md §6.5), optional
+    default: ""
+  catalog:
+    description: Catalog working tree, for the baseline diff and for publishing
+    default: "."
+  publish:
+    description: Run `intake publish` when the verdict is not block (ignored for dir subjects)
+    default: "true"
+  version:
+    description: The Intake release to install, for example v0.1.0 (default the tag this action is used at; required when pinning the action by commit)
+    default: ""
+  install:
+    description: "release (download and verify a signed release) or source (build from the action's own checkout; for this repository's CI)"
+    default: release
+outputs:
+  verdict:
+    description: block, review, or no-findings (empty if no report was written)
+    value: ${{ steps.check.outputs.verdict }}
+  report:
+    description: Path of report.md
+    value: ${{ steps.check.outputs.report }}
+  run-dir:
+    description: Path of the run directory
+    value: ${{ steps.check.outputs.run-dir }}
+  version-dir:
+    description: Catalog directory written by `intake publish` (empty when nothing was published)
+    value: ${{ steps.check.outputs.version-dir }}
+runs:
+  using: composite
+  steps:
+    - name: Platform
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" != Linux ] || [ "$RUNNER_ARCH" != X64 ]; then
+          echo "::error::Tool Intake v0.1 runs on Linux x64 runners with Docker Engine only (DESIGN.md decision 2)"
+          exit 1
+        fi
+    - if: inputs.install == 'release'
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+    - if: inputs.install == 'source'
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+    - name: Install Intake and the pinned Bulwark
+      shell: bash
+      env:
+        INSTALL: ${{ inputs.install }}
+        VERSION: ${{ inputs.version }}
+        ACTION_REF: ${{ github.action_ref }}
+        BULWARK_VERSION: "0.2.0"
+        BULWARK_ARCHIVE_SHA256: "c4580373ecb5166f64f03b26b5ec29958a9806113a21277e4b977cd2f4a46a16"
+        BULWARK_BINARY_SHA256: "a124e39f8f576fd3980aa78b156dbe7c18cce611a9e535f47748c7fc77ff4eb2"
+      run: '"$GITHUB_ACTION_PATH/tools/action-install.sh"'
+    - name: Check
+      id: check
+      shell: bash
+      env:
+        SUBJECT: ${{ inputs.subject }}
+        SCRIPT: ${{ inputs.script }}
+        CATALOG: ${{ inputs.catalog }}
+        PUBLISH: ${{ inputs.publish }}
+      run: '"$GITHUB_ACTION_PATH/tools/action-run.sh"'

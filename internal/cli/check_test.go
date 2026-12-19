@@ -14,6 +14,7 @@ import (
 )
 
 func fakeBulwark(t *testing.T) string {
+	t.Setenv("INTAKE_BULWARK_UNPINNED", "1")
 	p := filepath.Join(t.TempDir(), "bulwark")
 	os.WriteFile(p, []byte("x"), 0o755)
 	return p
@@ -84,5 +85,29 @@ func TestDiffCommand(t *testing.T) {
 	}
 	if code, _, _ := run("diff", filepath.Join(d, "new")); code != ExitUsage {
 		t.Fatalf("no baseline flag: %d", code)
+	}
+}
+
+// Verifies: spec 012 AC-2 (the Bulwark binary must be the pinned release)
+func TestCheckBulwarkPin(t *testing.T) {
+	defer func(f func(context.Context, check.Options) (*report.Report, error)) { runCheck = f }(runCheck)
+	t.Setenv("DOCKER_HOST", "")
+	var got check.Options
+	runCheck = func(_ context.Context, o check.Options) (*report.Report, error) {
+		got = o
+		return &report.Report{Verdict: report.VerdictReview}, nil
+	}
+	bw := fakeBulwark(t) // sets INTAKE_BULWARK_UNPINNED=1
+	out := filepath.Join(t.TempDir(), "run")
+	code, _, stderr := run("check", "npm:x@1.0.0", "--out", out, "--bulwark", bw)
+	// sha256("x")
+	if code != ExitOK || got.BulwarkSHA256 != "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881" || !strings.Contains(stderr, "not the pinned") {
+		t.Fatalf("unpinned allowed: %d %q %q", code, got.BulwarkSHA256, stderr)
+	}
+	t.Setenv("INTAKE_BULWARK_UNPINNED", "")
+	got = check.Options{}
+	code, _, stderr = run("check", "npm:x@1.0.0", "--out", filepath.Join(t.TempDir(), "run"), "--bulwark", bw)
+	if code != ExitError || got.Request.Name != "" || !strings.Contains(stderr, "INTAKE_BULWARK_UNPINNED") {
+		t.Fatalf("unpinned refused: %d %q", code, stderr)
 	}
 }

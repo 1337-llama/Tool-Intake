@@ -70,7 +70,7 @@ func cmdVersion(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, usage)
 		return ExitUsage
 	}
-	fmt.Fprintf(stdout, "intake %s\nbulwark %s\nrule-table %d\n", version.Intake, version.Bulwark, version.RuleTable)
+	fmt.Fprintf(stdout, "intake %s\nbulwark %s\nbulwark-sha256 %s\nrule-table %d\ntools-image %s\n", version.Intake, version.Bulwark, version.BulwarkSHA256, version.RuleTable, version.ToolsImage)
 	return ExitOK
 }
 

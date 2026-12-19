@@ -43,6 +43,7 @@ type Manifest struct {
 	Subject          string            `json:"subject"`
 	IntakeVersion    string            `json:"intake_version"`
 	BulwarkVersion   string            `json:"bulwark_version"`
+	BulwarkSHA256    string            `json:"bulwark_sha256,omitempty"`
 	RuleTableVersion int               `json:"rule_table_version"`
 	Images           map[string]string `json:"images"`
 	Isolation        string            `json:"isolation"`

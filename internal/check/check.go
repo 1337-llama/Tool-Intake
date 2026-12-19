@@ -62,10 +62,13 @@ type Options struct {
 	Script     *script.Script
 	ToolsImage string
 	Bulwark    string // host path of the pinned static linux/amd64 Bulwark
-	ExtraCA    string // optional CA bundle for C0 behind a TLS-intercepting proxy
-	Fetch      fetch.Config
-	Engine     *engine.Client
-	Log        io.Writer // one progress line per phase; nil for none
+	// BulwarkSHA256 is the binary's hash, recorded in run.json; the CLI
+	// checks it against version.BulwarkSHA256.
+	BulwarkSHA256 string
+	ExtraCA       string // optional CA bundle for C0 behind a TLS-intercepting proxy
+	Fetch         fetch.Config
+	Engine        *engine.Client
+	Log           io.Writer // one progress line per phase; nil for none
 	// TrustedRoot is the Sigstore trust root for provenance; nil fetches the
 	// public-good root through TUF.
 	TrustedRoot func() (root.TrustedMaterial, error)
@@ -147,6 +150,7 @@ func Run(ctx context.Context, opts Options) (*report.Report, error) {
 	defer os.RemoveAll(work)
 	s := &state{opts: opts, eng: opts.Engine, runID: runID, work: work}
 	s.man = newManifest(runID, opts.Request.String())
+	s.man.BulwarkSHA256 = opts.BulwarkSHA256
 	s.rep = newReport(runID, opts.Request)
 	defer func() { sandbox.Cleanup(context.WithoutCancel(ctx), s.eng, runID) }()
 
