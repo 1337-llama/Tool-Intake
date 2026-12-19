@@ -10,3 +10,4 @@ One vertical slice per spec, built in the order of DESIGN.md §15. Each has `spe
 | [004](004-orchestrator-sinkhole/spec.md) | Orchestrator and sinkhole (C2) | Done |
 | [005](005-prefetch-install/spec.md) | Dependency prefetch (C0), install phase (C3), file diff, process polling | Done |
 | [006](006-run-phase/spec.md) | Run phase (C4): `bulwark wrap`, scripted client, transcript | Done |
+| [007](007-recompute/spec.md) | Recompute (C5), `intake-replay`, observation mismatch check | Done |

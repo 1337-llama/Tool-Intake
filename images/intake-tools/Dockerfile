@@ -20,7 +20,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     DEBIAN_FRONTEND=noninteractive apt-get $opt install -y -qq --no-install-recommends iptables iproute2 >/dev/null; \
     apt-get clean
 
-COPY bin/linux-amd64/intake-analyze bin/linux-amd64/intake-sinkhole /usr/local/bin/
+COPY bin/linux-amd64/intake-analyze bin/linux-amd64/intake-sinkhole bin/linux-amd64/intake-replay /usr/local/bin/
 USER 65534:65534
 LABEL org.opencontainers.image.source="https://github.com/1337-llama/tool-intake" \
-      org.opencontainers.image.description="Tool Intake sandbox helpers (analyzer, sinkhole)"
+      org.opencontainers.image.description="Tool Intake sandbox helpers (analyzer, sinkhole, replay)"

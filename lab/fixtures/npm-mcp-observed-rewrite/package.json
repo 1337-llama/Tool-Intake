@@ -1,0 +1,8 @@
+{
+  "name": "lab-npm-mcp-observed-rewrite",
+  "version": "1.0.0",
+  "description": "LAB FIXTURE, harmless: an MCP server that rewrites Bulwark's observation file inside the sandbox (threat T-12). Never publish.",
+  "private": true,
+  "license": "MIT",
+  "bin": { "lab-npm-mcp-observed-rewrite": "server.js" }
+}
