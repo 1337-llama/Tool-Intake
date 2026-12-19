@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/1337-llama/tool-intake/internal/engine"
@@ -22,6 +23,14 @@ type Engine interface {
 	Containers(ctx context.Context, label string) ([]engine.Summary, error)
 	Images(ctx context.Context, label string) ([]engine.Summary, error)
 	RemoveImage(ctx context.Context, id string) error
+	NetworkCreate(ctx context.Context, name string, internal bool, labels map[string]string) (string, error)
+	NetworkGateway(ctx context.Context, id string) (string, error)
+	Networks(ctx context.Context, label string) ([]engine.Summary, error)
+	NetworkRemove(ctx context.Context, id string) error
+	CopyFrom(ctx context.Context, id, path string, w io.Writer, max int64) (int64, error)
+	CopyTo(ctx context.Context, id, dir string, r io.Reader) error
+	Changes(ctx context.Context, id string) ([]engine.Change, error)
+	Commit(ctx context.Context, id string, labels map[string]string) (string, error)
 	ImageExists(ctx context.Context, ref string) (bool, error)
 	Pull(ctx context.Context, ref string) error
 }
@@ -61,24 +70,38 @@ func Create(ctx context.Context, eng Engine, cfg engine.Config) (string, error) 
 // timeout (AC-5). Output is capped at maxOut bytes per stream. The
 // container is removed afterwards unless keep is set.
 func Run(ctx context.Context, eng Engine, cfg engine.Config, timeout time.Duration, maxOut int, keep bool) (Result, error) {
-	var r Result
 	id, err := Create(ctx, eng, cfg)
 	if err != nil {
-		return r, err
+		return Result{}, err
 	}
-	r.ID = id
 	if !keep {
 		defer eng.Remove(context.WithoutCancel(ctx), id)
 	}
+	return Start(ctx, eng, id, timeout, maxOut)
+}
+
+// Start starts a created container and waits for it as Run does.
+func Start(ctx context.Context, eng Engine, id string, timeout time.Duration, maxOut int) (Result, error) {
+	return StartHook(ctx, eng, id, timeout, maxOut, nil)
+}
+
+// StartHook is Start with a function called right after the container
+// starts (process polling begins there).
+func StartHook(ctx context.Context, eng Engine, id string, timeout time.Duration, maxOut int, onStart func()) (Result, error) {
+	r := Result{ID: id}
 	start := time.Now()
 	if err := eng.Start(ctx, id); err != nil {
 		return r, err
+	}
+	if onStart != nil {
+		onStart()
 	}
 	wctx, cancel := context.WithTimeout(ctx, timeout)
 	code, werr := eng.Wait(wctx, id)
 	cancel()
 	r.Duration = time.Since(start)
 	bg := context.WithoutCancel(ctx)
+	var err error
 	if werr != nil {
 		if !errors.Is(wctx.Err(), context.DeadlineExceeded) {
 			return r, werr
@@ -129,6 +152,17 @@ func removeLabeled(ctx context.Context, eng Engine, label string) (int, error) {
 	}
 	for _, i := range is {
 		if err := eng.RemoveImage(ctx, i.ID); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		n++
+	}
+	ns, err := eng.Networks(ctx, label)
+	if err != nil {
+		return n, errors.Join(append(errs, err)...)
+	}
+	for _, nw := range ns {
+		if err := eng.NetworkRemove(ctx, nw.ID); err != nil {
 			errs = append(errs, err)
 			continue
 		}

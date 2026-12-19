@@ -1,0 +1,13 @@
+{
+  "name": "lab-npm-postinstall-beacon",
+  "version": "1.0.0",
+  "description": "LAB FIXTURE, harmless: an install script that only attempts to reach documentation addresses. Never publish.",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "postinstall": "node beacon.js"
+  },
+  "dependencies": {
+    "is-number": "7.0.0"
+  }
+}
