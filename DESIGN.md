@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Status | Draft (§1–§2 agreed; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
-| Version | 0.2.2 |
+| Version | 0.2.3 |
 | Last updated | 2026-12-16 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 0.2.3 | 2026-12-16 | ADR-0001 (reuse Bulwark in the sandbox) and ADR-0002 (Git catalog repo) written and linked from decisions 3 and 4; T-12 (subject rewrites Bulwark's observation inside the sandbox) and Q10 added |
 | 0.2.2 | 2026-12-16 | `VERIFY:` sweep ([research note](docs/research/2026-12-verify-sweep.md)): Bulwark fingerprints-file, `command_digest`, and versioning behavior read from its code; npm, PyPI, and MCP registry provenance documented with exact commands and endpoints; FR-005 corrected for MCP 2026-07-28 (no `initialize`); sandbox experiment shows an `--internal` network can't see raw-IP connections (§5.2); T-10, T-11 and Q7–Q9 added |
 | 0.2.1 | 2026-12-10 | Moved to its own repository; workflow links now point inside this repo. Review fixes: provenance (FR-002, spec 009) moved into v0.1 at M4; NFR-004/005/008 traced to specs; settled §5.4 question and `--egress` flag reworded; Windows added to decision 2; IDEA risk R3 carried as Q6 |
 | 0.2 | 2026-12-09 | §1–§2 agreed: Linux + Docker, stdio only; Bulwark runs inside the sandbox; approvals and baselines in a Git catalog repo; no egress by default with a logging sinkhole (decisions 2–5) |
@@ -281,6 +282,7 @@ Exit codes follow Bulwark's convention where possible: 0 success, 1 error, 2 usa
 | T-09 | Supply chain | Tampering | Compromised Intake dependency or sandbox base image | Pinned dependencies and image digests, SBOM, signed releases (as in Bulwark) |
 | T-10 | Handoff | Tampering | Transitive dependencies differ between sandbox and host: `npx pkg@x.y.z` and `uvx pkg==x.y.z` pin only the top-level package and resolve dependencies at launch | Record the resolved dependency tree in the report; open question Q8 on how the host reproduces it |
 | T-11 | Sinkhole | Elevation / DoS | Subject attacks the sinkhole listener it shares a network namespace with (§5.2 option), or binds its port first | Sinkhole starts first and holds its ports; parses no payload beyond what logging needs; runs as a separate container with only `NET_ADMIN`; limits on connections and log size |
+| T-12 | Sandbox / Bulwark | Tampering | `bulwark wrap` runs the subject with Bulwark's own user ID, so the subject can rewrite Bulwark's observation file: a benign snapshot in the report, while `fingerprints.json` lists the definition the host will later see. The host-side fingerprint match doesn't catch it | Open: §14.2 Q10 (ADR-0001) |
 
 ---
 
@@ -316,8 +318,8 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 |---|---|---|---|---|
 | 1 | Design started without the Stage 0 stress test, at the maintainer's direction | Maintainer chose to move straight to design; IDEA.md risks R1–R2 are carried into §7 and §14.2, and R3 (overlap with existing scanners) into §13 and §14.2 | — | 2026-12-09 |
 | 2 | v0.1 targets Linux + Docker hosts and stdio servers only | Clearest isolation guarantees; remote servers can't be sandboxed. macOS and Windows best effort (Docker Desktop runs containers in a VM) | — | 2026-12-09 |
-| 3 | Reuse MCP Bulwark by running `bulwark wrap` inside the sandbox, pinned per Intake release | Fingerprints match Bulwark's exactly, its analyzers come for free, and `tools approve --all --fingerprints` needs no Bulwark change | ADR to write | 2026-12-09 |
-| 4 | Approvals and baselines live in a Git catalog repo; a merged pull request is the approval | Auditable, reviewable, fits CODEOWNERS; Intake never commits or merges itself | ADR to write | 2026-12-09 |
+| 3 | Reuse MCP Bulwark by running `bulwark wrap` inside the sandbox, pinned per Intake release | Fingerprints match Bulwark's exactly, its analyzers come for free, and `tools approve --all --fingerprints` needs no Bulwark change | [ADR-0001](docs/adr/0001-reuse-bulwark-in-sandbox.md) | 2026-12-09 |
+| 4 | Approvals and baselines live in a Git catalog repo; a merged pull request is the approval | Auditable, reviewable, fits CODEOWNERS; Intake never commits or merges itself | [ADR-0002](docs/adr/0002-git-catalog-repo.md) | 2026-12-09 |
 | 5 | Sandbox has no egress by default; a sinkhole records DNS and TCP attempts | No real traffic leaves, but install-time phone-home attempts are still visible. Allowlisted egress is Later | — | 2026-12-09 |
 
 ### 14.2 Open questions (Q1–Q4 from IDEA.md)
@@ -330,6 +332,7 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 - Q7 Ask the Bulwark maintainer to version `tools list --json` and to treat it and the observation file as stable interfaces from 1.0? (Recommendation: yes; until then the per-release pin covers it)
 - Q8 How does the host run the same transitive dependencies the sandbox vetted (T-10)? Options: ship a lockfile and an install command instead of `npx`/`uvx`; accept and report the gap; or require a container image by digest (Later)
 - Q9 Sandbox network for v0.1: Docker `--internal` network (DNS only) or a shared-namespace sinkhole (DNS + raw-IP TCP, tested)? Recommendation: shared namespace; this amends decision 5's mechanism, not its intent
+- Q10 How is Bulwark's observation protected from the subject it wraps (T-12)? Options: (a) Intake's scripted client, outside the container, records every listing it receives and the run blocks if the observation's snapshots differ; then a second, subject-free container runs the pinned Bulwark over those recorded listings to recompute fingerprints; (b) ask Bulwark for a mode that runs the child under a different user ID; (c) both. Recommendation: (a) for v0.1, because it needs no Bulwark change, and propose (b) upstream. The recompute in (a) needs no Bulwark feature: `bulwark wrap` accepts any stdio command, so a small trusted replay server that answers `server/discover` and the list calls from the recording is enough
 
 ## 15. Spec backlog (draft)
 | Spec | Title | Traces to | Milestone |
