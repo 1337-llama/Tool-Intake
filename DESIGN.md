@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Status | **Approved** (2026-12-18, by the maintainer, decision 31). §1–§2 agreed in review; §3–§15 drafted and approved without section-by-section review at the maintainer's direction |
-| Version | 1.0.5 |
+| Version | 1.0.6 |
 | Last updated | 2026-12-18 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 1.0.6 | 2026-12-18 | Spec 009 build: provenance with `sigstore-go`; PEP 740 `VERIFY:` resolved (converted to Sigstore bundles in Go, §5.3); `provenance.unavailable` when the trust root or registry can't be reached; publisher diff ignores the ref |
 | 1.0.5 | 2026-12-18 | Spec 008 build: rule IDs B1–B5 and R1–R6 with `verdict_reasons` in the report (§5.10, §6.2); run directory layout (§6.3); `intake diff --catalog` (§6.1); `dir:` npm packages go through the sandbox |
 | 1.0.4 | 2026-12-18 | cgroup v2 `VERIFY:` resolved from the CI runner (§5.8). Spec 007 build: `intake-replay` matching rules, C5 gets Bulwark by read-only bind, comparison scope (§5.1); T-12 fixture blocked in the Docker test (§7.3) |
 | 1.0.3 | 2026-12-18 | Spec 006 build: C4 and C5 scratch tmpfs at `/run/intake` (I1 keeps the subject in `/tmp`); Bulwark copied into C3 as root-owned `/opt/intake/bulwark`; its state read with `docker exec` before C4 stops; `tools list` exit 3 accepted (§5.1, §5.12) |
@@ -397,11 +398,12 @@ Running the subject as `bulwark wrap --mode warn --server-id <subject> -- <exact
 |---|---|---|
 | npm signature | For each `dist.signatures[]`: find `keyid` in `https://registry.npmjs.org/-/npm/v1/keys`, check the key isn't expired at publish time, verify ECDSA over `<name>@<version>:<integrity>` | `pass` / `fail` / `absent` |
 | npm attestation | Fetch `dist.attestations.url`; verify each Sigstore bundle with `sigstore-go` against the public-good trust root; check that the SLSA provenance subject digest equals the tarball's `sha512`; record source repository, commit, and workflow | `verified` / `failed` / `none` |
-| PyPI attestation | `GET https://pypi.org/integrity/<project>/<version>/<filename>/provenance`; verify each bundle's signature and that its subject digest equals the file's `sha256`; record the Trusted Publisher identity | `verified` / `failed` / `none`. `VERIFY:` a Go path for PEP 740 attestation objects (convert to Sigstore bundles in Go, or run the `pypi-attestations` CLI in a C1-style container) |
+| PyPI attestation | `GET https://pypi.org/integrity/<project>/<version>/<filename>/provenance`; verify each bundle's signature and that its subject digest equals the file's `sha256`; record the Trusted Publisher identity | `verified` / `failed` / `none`. **Settled (spec 009):** each PEP 740 attestation is re-framed in Go as a Sigstore v0.3 bundle (certificate, transparency entries, DSSE envelope) and verified with `sigstore-go`, checked against a real attestation |
 
 - Nothing is installed to check provenance (no `npm audit signatures`).
 - **Expected source:** the package's own `repository` metadata is attacker-controlled, so the report shows both "signed by" and "claims to be from", and whether they match. After a first approval, the catalog baseline records the publisher identity, and a **change of publisher identity** between versions is a diff finding (UC-02).
 - **Verdict input:** `failed` blocks; `none` is a `review` finding; `verified` adds no finding.
+- **As built (spec 009):** the trust root is the public-good root through TUF by default, or `--trusted-root FILE`. If the trust root, keys, or attestations can't be fetched, the status is `not-checked` with a medium `provenance.unavailable` finding, so an outage never reads as `none` or `verified`. The differ compares publishers without the ref after `@`.
 - **Alternatives:** `npm audit signatures` (needs an installed tree); `pypi-attestations` in Python on the host (adds a Python runtime to the host).
 
 ### 5.4 Dependency prefetch (decision 16; settles Q8 and Q11)
@@ -802,7 +804,7 @@ T-12 (observation rewrite) and T-11 (port hijack) each get a dedicated lab fixtu
 | 28 | Milestones M1–M4 map to specs 001–012 | Each milestone ends in a demonstrable test | — | 2026-12-18 |
 | 29 | Command identity stays a documented manual host step; an argv-match, separate-UID, and stable-format proposal for Bulwark is drafted for the maintainer to file (settles Q5; Q7 folded into the proposal) | No Bulwark change needed for v0.1 | — | 2026-12-18 |
 | 30 | v0.1 calls no other scanners; importing GuardDog findings is a Later option (settles Q6) | Snyk Agent Scan sends descriptions to a remote API (against decision 22); GuardDog lacks agent-surface rules | — | 2026-12-18 |
-| 31 | Design approved; the maintainer authorized Claude to mark specs Ready and build autonomously, spec by spec, through reviewable pull requests. Three `VERIFY:` items are carried into specs as first tasks instead of blocking approval: PEP 740 in Go (spec 009), cgroup v2 path (spec 005), `--storage-opt size` (spec 004) | Maintainer's decision in the project thread | — | 2026-12-18 |
+| 31 | Design approved; the maintainer authorized Claude to mark specs Ready and build autonomously, spec by spec, through reviewable pull requests. Three `VERIFY:` items are carried into specs as first tasks instead of blocking approval: PEP 740 in Go (spec 009, resolved), cgroup v2 path (spec 005, resolved in spec 006 CI), `--storage-opt size` (spec 004) | Maintainer's decision in the project thread | — | 2026-12-18 |
 
 ### 14.2 Open questions (Q1–Q4 from IDEA.md)
 - Q1 **Settled by decision 26** (Go, ADR-0003)

@@ -14,6 +14,7 @@ import (
 	"github.com/1337-llama/tool-intake/internal/check"
 	"github.com/1337-llama/tool-intake/internal/differ"
 	"github.com/1337-llama/tool-intake/internal/engine"
+	"github.com/1337-llama/tool-intake/internal/provenance"
 	"github.com/1337-llama/tool-intake/internal/report"
 	"github.com/1337-llama/tool-intake/internal/rundir"
 	"github.com/1337-llama/tool-intake/internal/script"
@@ -61,6 +62,7 @@ func cmdCheck(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	bulwark := fs.String("bulwark", defaultBulwark(), "pinned static linux/amd64 bulwark binary")
 	tools := fs.String("tools-image", envOr("INTAKE_TOOLS_IMAGE", "intake-tools:dev"), "intake-tools image")
 	extraCA := fs.String("extra-ca", os.Getenv("INTAKE_EXTRA_CA"), "CA bundle for the prefetch behind a TLS-intercepting proxy")
+	trustedRoot := fs.String("trusted-root", os.Getenv("INTAKE_SIGSTORE_TRUSTED_ROOT"), "Sigstore trusted_root.json (default: the public-good root, fetched through TUF)")
 	// Flags may follow the subject.
 	var pos []string
 	for rest := args; ; {
@@ -108,8 +110,12 @@ func cmdCheck(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	r, err := runCheck(ctx, check.Options{Request: req, Out: *out, Catalog: *catalog, Script: s, ToolsImage: *tools,
-		Bulwark: *bulwark, ExtraCA: *extraCA, Engine: engine.New(sock), Log: stderr})
+	opts := check.Options{Request: req, Out: *out, Catalog: *catalog, Script: s, ToolsImage: *tools,
+		Bulwark: *bulwark, ExtraCA: *extraCA, Engine: engine.New(sock), Log: stderr}
+	if *trustedRoot != "" {
+		opts.TrustedRoot = provenance.FileRoot(*trustedRoot)
+	}
+	r, err := runCheck(ctx, opts)
 	if err != nil {
 		fmt.Fprintln(stderr, "intake check:", err)
 		return ExitError

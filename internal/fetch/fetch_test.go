@@ -75,6 +75,10 @@ func TestNPMHappyPath(t *testing.T) {
 	if string(b) != string(tarball) || a.File != "mcp-notes-1.4.2.tgz" || a.Integrity != f.integrity || len(a.Metadata) == 0 {
 		t.Errorf("artifact %+v", a)
 	}
+	// The sandbox user (65534) reads it through a read-only bind mount.
+	if fi, err := os.Stat(a.Path); err != nil || fi.Mode().Perm()&0o004 == 0 {
+		t.Errorf("artifact not world-readable: %v %v", fi.Mode(), err)
+	}
 }
 
 // Verifies: T-13 (spec 002 AC-6): a mismatch writes nothing.

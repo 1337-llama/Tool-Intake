@@ -23,6 +23,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sigstore/sigstore-go/pkg/root"
+
 	"github.com/1337-llama/tool-intake/internal/differ"
 	"github.com/1337-llama/tool-intake/internal/engine"
 	"github.com/1337-llama/tool-intake/internal/fetch"
@@ -31,6 +33,7 @@ import (
 	"github.com/1337-llama/tool-intake/internal/manifest"
 	"github.com/1337-llama/tool-intake/internal/prefetch"
 	"github.com/1337-llama/tool-intake/internal/procwatch"
+	"github.com/1337-llama/tool-intake/internal/provenance"
 	"github.com/1337-llama/tool-intake/internal/recompute"
 	"github.com/1337-llama/tool-intake/internal/report"
 	"github.com/1337-llama/tool-intake/internal/rundir"
@@ -62,6 +65,9 @@ type Options struct {
 	Fetch      fetch.Config
 	Engine     *engine.Client
 	Log        io.Writer // one progress line per phase; nil for none
+	// TrustedRoot is the Sigstore trust root for provenance; nil fetches the
+	// public-good root through TUF.
+	TrustedRoot func() (root.TrustedMaterial, error)
 	// Phase timeouts; zero means the §5.7 default.
 	PrefetchTimeout, AnalyzeTimeout time.Duration
 }
@@ -80,6 +86,7 @@ const (
 )
 
 type state struct {
+	ctx     context.Context
 	opts    Options
 	eng     *engine.Client
 	runID   string
@@ -146,6 +153,7 @@ func Run(ctx context.Context, opts Options) (*report.Report, error) {
 	if !s.fetch(ctx) {
 		return s.finish()
 	}
+	s.ctx = ctx
 	s.provenance()
 	s.analyze(ctx)
 	s.sandbox(ctx)
@@ -224,14 +232,18 @@ func (s *state) fetch(ctx context.Context) bool {
 }
 
 func (s *state) provenance() {
-	if s.opts.Request.Ecosystem == subject.Dir {
-		s.rep.Provenance.Status = "not-applicable"
-		s.skip(CheckProvenance, "a local directory has no registry provenance")
-		return
-	}
-	// Spec 009 adds the npm and PyPI checks.
-	s.rep.Provenance.Status = "not-checked"
-	s.skip(CheckProvenance, "provenance checks are not implemented in this version")
+	s.phase("provenance", func() (string, string) {
+		cfg := provenance.Config{NPMRegistry: s.opts.Fetch.NPMRegistry, PyPIIndex: s.opts.Fetch.PyPIIndex, Client: s.opts.Fetch.Client, TrustedRoot: s.opts.TrustedRoot}
+		r := provenance.Check(s.ctx, cfg, provenance.Input{Ecosystem: s.opts.Request.Ecosystem, Name: s.opts.Request.Name, Version: s.opts.Request.Version,
+			File: s.art.File, Integrity: s.art.Integrity, Metadata: s.art.Metadata})
+		s.rep.Provenance = r.Provenance
+		for _, c := range r.Ran {
+			s.ran(c)
+		}
+		s.rep.ChecksSkipped = append(s.rep.ChecksSkipped, r.Skipped...)
+		s.add(r.Findings...)
+		return r.Provenance.Status, r.Provenance.SignedBy
+	})
 }
 
 func (s *state) analyze(ctx context.Context) {
