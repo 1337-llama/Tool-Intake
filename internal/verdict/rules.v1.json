@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "rules": [
+    {"id": "B1", "verdict": "block",  "reason": "high finding in the install phase",                         "when": {"phase": "install", "severity": ["high"]}},
+    {"id": "B2", "verdict": "block",  "reason": "network attempt during install",                            "when": {"check": "install.network"}},
+    {"id": "B3", "verdict": "block",  "reason": "provenance check failed",                                   "when": {"provenance": ["failed"]}},
+    {"id": "B4", "verdict": "block",  "reason": "Bulwark's observation in the sandbox was tampered with",    "when": {"check": "integrity.observation_mismatch"}},
+    {"id": "B5", "verdict": "block",  "reason": "network attempt to a destination the script doesn't expect", "when": {"check": "run.network", "severity": ["high"]}},
+    {"id": "R1", "verdict": "review", "reason": "high or medium finding",                                    "when": {"severity": ["high", "medium"]}},
+    {"id": "R2", "verdict": "review", "reason": "no provenance",                                             "when": {"provenance": ["none"]}},
+    {"id": "R3", "verdict": "review", "reason": "differs from the catalog baseline",                         "when": {"diff": true}},
+    {"id": "R4", "verdict": "review", "reason": "static analysis failed",                                    "when": {"check": "analyzer.failed"}},
+    {"id": "R5", "verdict": "review", "reason": "a dependency was refused",                                  "when": {"refused_dependencies": true}},
+    {"id": "R6", "verdict": "review", "reason": "host isolation is not guaranteed",                          "when": {"isolation_not": "guaranteed"}}
+  ]
+}

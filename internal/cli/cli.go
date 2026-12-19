@@ -21,7 +21,7 @@ const (
 const usage = `usage:
   intake check   <ecosystem>:<name>@<exact-version> [--catalog DIR] [--script FILE] [--out DIR]
   intake check   dir:<path> [--script FILE] [--out DIR]
-  intake diff    <run-dir> [--against <run-dir>]
+  intake diff    <run-dir> (--against <run-dir> | --catalog DIR)
   intake publish <run-dir> --catalog DIR
   intake export  <run-dir> --bulwark DIR
   intake render  <report.json>
@@ -40,7 +40,7 @@ var commands = map[string]Command{
 }
 
 // planned are documented commands whose spec hasn't landed yet.
-var planned = []string{"check", "diff", "publish", "export", "bench"}
+var planned = []string{"publish", "export", "bench"}
 
 // Run executes the command line and returns the exit code.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {

@@ -44,6 +44,7 @@ type Report struct {
 	Observed         Observed          `json:"observed"`
 	Diff             Diff              `json:"diff"`
 	Verdict          string            `json:"verdict"`
+	VerdictReasons   []string          `json:"verdict_reasons,omitempty"`
 	Limits           []string          `json:"limits"`
 }
 
