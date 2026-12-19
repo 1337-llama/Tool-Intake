@@ -7,3 +7,4 @@ One vertical slice per spec, built in the order of DESIGN.md §15. Each has `spe
 | [001](001-cli-report/spec.md) | CLI frame, report schema v1, run manifest, terminal-safe rendering | Done |
 | [002](002-resolver-fetcher/spec.md) | Resolver and fetcher | Done |
 | [003](003-analyzer/spec.md) | Analyzer (C1): safe unpacking and static rules | Done |
+| [004](004-orchestrator-sinkhole/spec.md) | Orchestrator and sinkhole (C2) | Done |

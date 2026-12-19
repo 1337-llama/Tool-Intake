@@ -167,6 +167,16 @@ No primary source found that describes analysis of MCP tool definitions or skill
 
 So the sinkhole sets the sysctl to 1024 and listens only on ports below 1024 (T-11).
 
+**Spec 004 build check (2026-12-18), with the real `intake-sinkhole` and the engine-API orchestrator:**
+
+| # | Test | Result |
+|---|---|---|
+| 14 | Route `default dev lo` (no source), subject resolves through the nameserver in `/etc/resolv.conf` (`203.0.113.53`, redirected) | The sinkhole received every query and answered, but the subject timed out. `conntrack` showed the query's source as `0.0.0.0`: with a link-scope route on `lo` the kernel picks no source address, so the answer to `127.0.0.1` didn't match the REDIRECT's entry and was never un-NATed. musl (and glibc) drop answers whose source isn't the server they asked. With `default dev lo src 127.0.0.1` the answer arrived and the follow-up HTTP connection was recorded against the name. |
+| 15 | `ping -c1 192.0.2.1` from a capability-less subject | Docker's default `net.ipv4.ping_group_range` allows unprivileged ICMP echo sockets, so the ping was **sent** (and silently lost on `lo`), not recorded. With `ping_group_range=1 0` set on the sinkhole, the subject gets `permission denied`. |
+| 16 | Sinkhole started with `--sysctl net.ipv6.conf.all.disable_ipv6=1` on this host (no IPv6 in the kernel) | Docker refuses to start the container (`open sysctl … no such file or directory`). The orchestrator sets the sysctl only when the host has `/proc/sys/net/ipv6`. |
+
+These are now automated in `internal/sandbox/docker_test.go` (`make docker-test`).
+
 - Still untested: IPv6 (above), and behavior under gVisor (`runsc` has its own network stack; `iptables` inside it is a separate question for §13).
 
 **Recommendation (open, for §5.2):** replace the `--internal` network with the shared-namespace sinkhole for v0.1, and make tests 5–11 (plus IPv6 on an IPv6 host) acceptance criteria of spec 004. The threat model gains T-11 (subject attacks the sinkhole over loopback).

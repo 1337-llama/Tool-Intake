@@ -47,3 +47,14 @@ func TestRender(t *testing.T) {
 		t.Errorf("invalid: %d %q", code, errs)
 	}
 }
+
+// Verifies: spec 004 AC-7
+func TestGCUsageAndEngineError(t *testing.T) {
+	if code, _, _ := run("gc", "extra"); code != ExitUsage {
+		t.Errorf("gc extra: %d", code)
+	}
+	t.Setenv("DOCKER_HOST", "tcp://192.0.2.10:2375")
+	if code, _, errs := run("gc"); code != ExitError || !strings.Contains(errs, "unix://") {
+		t.Errorf("remote engine: %d %q", code, errs)
+	}
+}
