@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Status | **Approved** (2026-12-18, by the maintainer, decision 31). §1–§2 agreed in review; §3–§15 drafted and approved without section-by-section review at the maintainer's direction |
-| Version | 1.0.2 |
+| Version | 1.0.3 |
 | Last updated | 2026-12-18 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 1.0.3 | 2026-12-18 | Spec 006 build: C4 and C5 scratch tmpfs at `/run/intake` (I1 keeps the subject in `/tmp`); Bulwark copied into C3 as root-owned `/opt/intake/bulwark`; its state read with `docker exec` before C4 stops; `tools list` exit 3 accepted (§5.1, §5.12) |
 | 1.0.2 | 2026-12-18 | Spec 005 build: C0's proxy binds the gateway of a per-run internal network; process-polling miss rate measured (§5.8) |
 | 1.0.1 | 2026-12-18 | Spec 004 build findings in §5.6: default route needs `src 127.0.0.1` for DNS answers to reach the subject; ICMP refused with `ping_group_range`; IPv6 sysctl only on kernels with IPv6 |
 | 1.0.0 | 2026-12-18 | §12 milestones re-cut to specs; §13 alternatives table; §15 backlog of 12 specs covering every MVP FR and NFR; ADR-0003 (Go) and ADR-0004 (hardened Docker); Bulwark proposal drafted (not filed); decisions 26–31; **status Approved** |
@@ -373,6 +374,8 @@ Running the subject as `bulwark wrap --mode warn --server-id <subject> -- <exact
 
 **Recompute (decision 13).** C4's observation is evidence only. After the run, C5 starts the same Bulwark binary as `bulwark wrap --mode warn --server-id <subject> -- intake-replay /in/transcript.jsonl`, with no subject code and no network; the scripted client sends the same requests again and `intake-replay` answers from the transcript. Intake then reads `bulwark tools list --json` and the observation from C5. If any item's fingerprint or snapshot differs from C4's, the run gets `integrity.observation_mismatch` (high, `block`). The bundle and report use only C5's output.
 
+**As built (spec 006).** The pinned Bulwark is copied into C3 as root-owned `/opt/intake/bulwark`, so it is part of I1 and the subject can't replace it. Bulwark's state lives on C4's tmpfs, so Intake reads `bulwark tools list --json` and `pins/<id>.observed.json` with `docker exec` as the unprivileged user before closing stdin. `tools list` exits 3 when items need review, which is the normal state before approval and is accepted.
+
 ### 5.2 Resolver and fetcher
 | Ecosystem | Resolve | Integrity |
 |---|---|---|
@@ -434,7 +437,7 @@ Output: one JSON document on stdout, schema-validated and capped (1 MiB) by the 
 
 ### 5.7 Orchestrator
 - Docker Engine API over the local socket (decision 11); every container has the label `intake.run=<run-id>`, and cleanup removes all of them, the committed image, and the run network namespace even after a crash (`intake gc` removes leftovers).
-- **Hardening for C1, C3, C4, C5:** non-root user, `--cap-drop ALL`, `no-new-privileges`, default seccomp profile, `--pids-limit 256`, `--memory 1g`, `--cpus 2`, explicit minimal environment (T-15), no Docker socket, no host mounts except read-only inputs. C3 has a writable rootfs; C4 and C5 use `--read-only` with size-limited `tmpfs`.
+- **Hardening for C1, C3, C4, C5:** non-root user, `--cap-drop ALL`, `no-new-privileges`, default seccomp profile, `--pids-limit 256`, `--memory 1g`, `--cpus 2`, explicit minimal environment (T-15), no Docker socket, no host mounts except read-only inputs. C3 has a writable rootfs; C4 and C5 use `--read-only` with a size-limited `noexec` `tmpfs` at `/run/intake` (Bulwark state and `HOME`), because I1 keeps the installed subject under `/tmp`.
 - **Phase timeouts** (sum under the 3-minute NFR-004 budget, measured in spec 008): prefetch 45 s, analyze 30 s (parallel), install 60 s, run 45 s, recompute 15 s.
 - **Alternatives:** the `docker` CLI (decision 11 rejected it); Kubernetes jobs (out of scope).
 
