@@ -4,14 +4,15 @@
 | Field | Value |
 |---|---|
 | Status | Draft (§1–§2 agreed; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
-| Version | 0.2.1 |
-| Last updated | 2026-12-10 |
+| Version | 0.2.2 |
+| Last updated | 2026-12-16 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
 
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 0.2.2 | 2026-12-16 | `VERIFY:` sweep ([research note](docs/research/2026-12-verify-sweep.md)): Bulwark fingerprints-file, `command_digest`, and versioning behavior read from its code; npm, PyPI, and MCP registry provenance documented with exact commands and endpoints; FR-005 corrected for MCP 2026-07-28 (no `initialize`); sandbox experiment shows an `--internal` network can't see raw-IP connections (§5.2); T-10, T-11 and Q7–Q9 added |
 | 0.2.1 | 2026-12-10 | Moved to its own repository; workflow links now point inside this repo. Review fixes: provenance (FR-002, spec 009) moved into v0.1 at M4; NFR-004/005/008 traced to specs; settled §5.4 question and `--egress` flag reworded; Windows added to decision 2; IDEA risk R3 carried as Q6 |
 | 0.2 | 2026-12-09 | §1–§2 agreed: Linux + Docker, stdio only; Bulwark runs inside the sandbox; approvals and baselines in a Git catalog repo; no egress by default with a logging sinkhole (decisions 2–5) |
 | 0.1 | 2026-12-09 | Initial skeleton: scope, draft requirements, pipeline, Bulwark handoff design, sandbox design, threat model starters, spec backlog |
@@ -31,17 +32,20 @@
 | Modes `learn` / `warn` / `enforce`; in `enforce`, unapproved or changed tools are hidden | §5.3 | Intake supplies the evidence behind an approval |
 | Fingerprints: `sha256` over canonical JSON (JCS, with a documented deviation for numbers) | §5.3 | Intake's fingerprints must match Bulwark's exactly |
 | Observation file `pins/<server_id>.observed.json` (command, per-item fingerprint, snapshot, findings) | §6.4 | A ready-made, Bulwark-computed record of what a server exposes |
-| `bulwark tools approve --all --fingerprints FILE` approves only items that still match the file | §6.1; spec 005 | The handoff path, with no Bulwark change needed for pins |
+| `bulwark tools approve --all --fingerprints FILE` takes a `tools list --json` file and approves only pending or changed items whose **host-observed** fingerprint matches it; it skips items with a high finding and never approves the command | §6.1; spec 005 AC-11, AC-13 | The handoff path, with no Bulwark change needed for pins; the host must observe the server once first (§6.3) |
 | Analyzers (`unicode.hidden`, `text.imperative`, `text.cross_reference`, `schema.side_channel`) in Go `internal/analyzers` | §5.4 | Not importable from another module; reachable by running Bulwark itself |
 | `identity.unpinned_package` warning for `npx`/`uvx` without an exact version, or images without `@sha256:` | §5.3 | Intake should require exact versions and digests |
 | Policy: Rego `deny` rules restrict, with `tool.arg_roles` from operator config | §5.6 | Intake can *suggest* deny rules and `arg_roles`; it never writes trusted policy itself |
 | Stated limit: "Bulwark is not a sandbox" (AR-1) | README "Limitations" | Install-time and out-of-band behavior is Intake's job |
 
-- **Provenance available today** (`VERIFY:` each item, with the exact verification command or API):
-  - npm: registry signatures and provenance attestations, checked with `npm audit signatures`.
-  - PyPI: attestations published through Trusted Publishing (PEP 740).
-  - Containers: Sigstore/cosign signatures and attestations where the publisher provides them.
-  - MCP registry: whether entries record publisher identity or signatures.
+- **Provenance available today** (checked 2026-12-16; sources and detail in the [research note](docs/research/2026-12-verify-sweep.md) §B):
+
+| Source | What can be verified | How | Limits |
+|---|---|---|---|
+| npm | Registry signature (ECDSA over `name@version:integrity`) and Sigstore provenance attestation | `npm audit signatures` (npm ≥ 9.5.0; `--json --include-attestations`), keys from `https://registry.npmjs.org/-/npm/v1/keys` | The command needs an installed tree; Intake must not run subject code to get one (§14.2 Q3). Without installing: the version's packument lists `dist.signatures` and `dist.attestations.url` (`/-/npm/v1/attestations/<name>@<version>`, SLSA provenance v1 predicate), which `pacote` verifies |
+| PyPI | PEP 740 attestations from Trusted Publishers on GitHub Actions, GitLab CI/CD, and Google Cloud | `GET https://pypi.org/integrity/<project>/<version>/<filename>/provenance`; `pypi-attestations verify pypi --repository <repo> <file URL>` | Needs an expected source repository; ActiveState-published files have none |
+| Containers (Later) | Sigstore/cosign signatures and attestations where the publisher provides them | `cosign verify` / `verify-attestation` | Out of scope for v0.1 |
+| Official MCP registry | Namespace ownership (GitHub or domain) and package ownership (npm `mcpName`, `mcp-name:` README marker, OCI label) | `server.json` | **Preview** status; records no signatures or build provenance. A cross-check of the server name, not provenance |
 
 ### 1.2 Scope
 | In scope (v0.1) | Out of scope (v0.1) |
@@ -79,7 +83,7 @@ Every approval is a human decision, made by reviewing the catalog pull request. 
 | FR-002 | The system shall verify registry signatures and provenance attestations where the ecosystem supports them, and record `provenance: none` as a finding when none exist. | MVP | G1 |
 | FR-003 | The system shall unpack the subject without executing any of its code and run static checks over install scripts, source files, and manifests. | MVP | G2 |
 | FR-004 | Static checks shall include at least: install-time scripts, network and process-spawning APIs, obfuscation indicators (encoded blobs, dynamic code evaluation), and dependency count and novelty. | MVP | G2 |
-| FR-005 | The system shall install and start the subject inside an isolated sandbox (§5.2) and run a scripted MCP session: `initialize`, list tools, prompts, and resource templates, and sample calls from a per-subject script. | MVP | G3 |
+| FR-005 | The system shall install and start the subject inside an isolated sandbox (§5.2) and run a scripted MCP session: `server/discover` (MCP 2026-07-28, falling back to `initialize` for 2025-11-25 servers), list tools, prompts, and resource templates, and sample calls from a per-subject script. | MVP | G3 |
 | FR-006 | The sandbox shall record file writes outside the working directory, processes spawned, and DNS lookups and connection attempts (via the sinkhole, §5.2), separately for the install phase and the run phase. | MVP | G3 |
 | FR-007 | The system shall run the subject under `bulwark wrap` inside the sandbox, using the Bulwark version pinned for that Intake release, and take tool, prompt, and resource-template definitions, fingerprints, and analyzer findings from Bulwark's observation file. | MVP | G2, G5 |
 | FR-008 | The system shall compare a run with the subject's baseline from the catalog repo, and report added or removed tools, changed definitions (structural diff), new dependencies, new install scripts, and new network destinations. | MVP | G4 |
@@ -108,7 +112,7 @@ Every approval is a human decision, made by reviewing the catalog pull request. 
 | NFR-008 | Terminal safety | Untrusted text in reports is escaped before display | Test with control characters and bidi text |
 
 ### 2.3 Constraints and assumptions
-- **Bulwark is pinned per Intake release** (decision 3): each Intake release names one Bulwark version, installed in the sandbox image by digest. The handoff bundle records that version, so a reviewer knows which Bulwark must load it. `VERIFY:` whether Bulwark treats its observation file and fingerprints-file format as stable interfaces; if not, ask for that commitment.
+- **Bulwark is pinned per Intake release** (decision 3): each Intake release names one Bulwark version, installed in the sandbox image by digest. The handoff bundle records that version, so a reviewer knows which Bulwark must load it. Bulwark does **not** yet treat these as stable interfaces: during 0.x its formats may change "with a migration or a clear error, never silent breakage" (Bulwark DESIGN §11), the observation file has `schema_version: 1`, and `tools list --json` carries no version. The pin is therefore required. The first pinned version is **v0.2.0** (signed release; pins prompts and resource templates). Asking for a stability commitment is §14.2 Q7.
 - Intake is written in **Go**, matching Bulwark (decided in Bulwark ADR-0003), unless §13 shows a reason not to.
 - Hosts are Linux with Docker Engine; Intake needs permission to start containers, so it runs on a disposable CI runner or a dedicated workstation account.
 - Servers that need the network at runtime can't be fully exercised without egress (FR-019, Later). Their reports say which calls failed for lack of network.
@@ -180,12 +184,13 @@ Running the subject as `bulwark wrap --mode warn --server-id <subject> -- <exact
 2. **Bulwark's analyzers and findings**, including prompts and resource templates (Bulwark v0.2).
 3. **A fingerprints file** that `bulwark tools approve --all --fingerprints` already accepts, so v0.1 needs no Bulwark change.
 
-**Known gap:** Bulwark's `command_digest` includes the resolved executable path and its hash, which differ between the sandbox and the reviewer's host. Tool fingerprints don't depend on it, but in `enforce` mode the host still needs `bulwark tools approve --command`. Options: document this as a manual step, or propose a Bulwark change. (`VERIFY:` exact behavior with the Bulwark maintainer.)
+**Known gap:** Bulwark's `command_digest` is `sha256` over canonical `{argv, executable, executable_sha256}`, where `executable` is the absolute path of `argv[0]` (for example the `npx` launcher, not the package) and the hash is of that file (`internal/state/state.go`). It differs between the sandbox and the host whenever the launcher differs. Tool fingerprints don't depend on it, and `approve --all` never covers it (spec 005 AC-13), so the host approves the command separately: `bulwark tools diff --command` (compare `argv` with `launch.txt`), then `bulwark tools approve --command --fingerprint <host digest>`. If a stored digest later changes, every tool becomes `changed` (spec 003 AC-4). Documenting this as a manual step vs. proposing an argv-only mode to Bulwark stays open (Q5).
 
 ### 5.2 Sandbox (draft)
 - **Runtime:** Docker with `--network none` (default), `--read-only` root filesystem plus a `tmpfs` work directory, `--cap-drop ALL`, `--security-opt no-new-privileges`, a non-root user, and `--pids-limit`, `--memory`, and CPU limits.
 - **Phases:** a fresh container for install, then a snapshot (or a second container from the installed layer) for the run phase, so install-time and run-time activity are logged separately.
-- **Activity logging:** file-system diff of the container layer; process list over time; DNS lookups and TCP connection attempts captured by the **sinkhole** on a Docker internal network (`--internal`) with no route out (FR-018). `VERIFY:` that an internal network plus the sinkhole as the only resolver captures every attempt, including raw-IP connections.
+- **Activity logging:** file-system diff of the container layer; process list over time; DNS lookups and TCP connection attempts captured by the **sinkhole** with no route out (FR-018).
+- **Finding ([research note](docs/research/2026-12-verify-sweep.md) §D):** on a Docker `--internal` network a container has **no default route**, so a raw-IP `connect()` fails locally with `Network unreachable` and never reaches a sinkhole; routing via the sinkhole doesn't help, because the host's `DOCKER-INTERNAL` chain drops bridged frames for off-subnet destinations. `--dns <sinkhole>` does capture DNS. A **shared network namespace** (sinkhole owns a loopback-only namespace with a default route on `lo` and a `nat OUTPUT REDIRECT`; the subject joins with `--network container:<sinkhole>` and no capabilities) captured both raw-IP TCP and DNS in the same test. Choosing between them is §14.2 Q9 (recommendation: shared namespace).
 - **Stronger isolation later:** gVisor (`runsc`) or microVMs (§13).
 - **Evasion is expected:** a subject can detect the sandbox or wait. Reports state this (NFR-006). Bulwark's runtime pinning and policy remain the second layer.
 
@@ -205,7 +210,7 @@ Running the subject as `bulwark wrap --mode warn --server-id <subject> -- <exact
 
 **Questions to resolve**
 1. One container with a filesystem snapshot between phases, or two containers?
-2. Decision 5 settles egress logging with a sinkhole. Does the sinkhole also need packet capture to catch connections to raw IP addresses that skip DNS? (`VERIFY:` against the Docker `--internal` network behavior)
+2. ~~Does the sinkhole also need packet capture for raw-IP connections?~~ Answered by experiment (§5.2 finding): an `--internal` network can't see them at all; a shared-namespace `REDIRECT` can, without packet capture. The remaining choice is §14.2 Q9.
 3. Which typosquat reference list (top-N packages) is used, and how is it kept current?
 
 ---
@@ -244,12 +249,17 @@ Exit codes follow Bulwark's convention where possible: 0 success, 1 error, 2 usa
 ### 6.3 Handoff bundle (draft)
 | File | Content | Trust |
 |---|---|---|
-| `fingerprints.json` | The fingerprints file for `bulwark tools approve --all --fingerprints` (`VERIFY:` exact format from Bulwark spec 005) | Trusted once the catalog pull request is merged |
+| `fingerprints.json` | Output of `bulwark tools list --server-id ID --json` inside the sandbox: `{"server_id", "items": [{kind, name, state, approved_fingerprint, observed_fingerprint, findings, max_severity}]}` (Bulwark spec 005 AC-4, AC-11) | Trusted once the catalog pull request is merged |
 | `launch.txt` | The exact launch command, with the pinned version | Informational |
 | `bulwark-version.txt` | The Bulwark version that produced the fingerprints | Informational |
 | `suggested-config.yaml` | `arg_roles` suggestions per tool (for example a URL argument → `egress_url`) | **Suggestion**: the operator copies it into trusted config |
 | `suggested-deny.rego` | Deny rules derived from observed behavior (for example hosts contacted) | **Suggestion**: reviewed before use |
 | `report.json`, `report.md` | The intake report | — |
+
+**Applying a bundle on the host** (from Bulwark's code; see §1.1):
+1. Start the server once under `bulwark wrap --mode enforce --server-id ID -- <launch.txt>`. Tools stay hidden; Bulwark records its own observation.
+2. `bulwark tools approve --server-id ID --all --fingerprints fingerprints.json`. Items with a high finding are skipped and need `tools approve` one by one.
+3. `bulwark tools diff --server-id ID --command`, check `argv` against `launch.txt`, then `bulwark tools approve --server-id ID --command --fingerprint <digest>` (§5.1).
 
 **Questions to resolve**
 1. Catalog repo layout and CODEOWNERS conventions: one directory per package version, or per package with a history file?
@@ -269,6 +279,8 @@ Exit codes follow Bulwark's convention where possible: 0 success, 1 error, 2 usa
 | T-07 | Baseline store | Tampering | Someone edits a baseline to hide a diff | Baselines in Git with review; signed reports later (FR-013) |
 | T-08 | Exporter | Elevation | Suggested policy grants too much | Suggestions only restrict (`deny`) or label (`arg_roles`); they never add `allow` rules |
 | T-09 | Supply chain | Tampering | Compromised Intake dependency or sandbox base image | Pinned dependencies and image digests, SBOM, signed releases (as in Bulwark) |
+| T-10 | Handoff | Tampering | Transitive dependencies differ between sandbox and host: `npx pkg@x.y.z` and `uvx pkg==x.y.z` pin only the top-level package and resolve dependencies at launch | Record the resolved dependency tree in the report; open question Q8 on how the host reproduces it |
+| T-11 | Sinkhole | Elevation / DoS | Subject attacks the sinkhole listener it shares a network namespace with (§5.2 option), or binds its port first | Sinkhole starts first and holds its ports; parses no payload beyond what logging needs; runs as a separate container with only `NET_ADMIN`; limits on connections and log size |
 
 ---
 
@@ -311,10 +323,13 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 ### 14.2 Open questions (Q1–Q4 from IDEA.md)
 - Q1 Language (seeded as Go in §2.3; confirm by ADR)
 - Q2 Docker hardening flags vs. gVisor for v0.1 (Docker is the host requirement either way)
-- Q3 Which provenance formats can be verified today for npm and PyPI (§1.1 `VERIFY:` items)
+- Q3 ~~Which provenance formats can be verified today~~ Answered in §1.1. Remaining: verify npm signatures and attestations directly against the keys endpoint and Sigstore (no install step), or run `npm install --ignore-scripts` + `npm audit signatures` in a throwaway step? Recommendation: direct verification, so the fetcher never installs anything
 - Q4 Report format: custom schema (seeded in §6.2) or an attestation format such as in-toto
 - Q5 How to handle Bulwark's environment-specific `command_digest` (§5.1); new in the design
-- Q6 Positioning against existing package scanners (IDEA.md risk R3): what Intake adds, and where it should call them instead of reimplementing; settle in §13
+- Q6 Positioning against existing package scanners (IDEA.md risk R3): what Intake adds, and where it should call them instead of reimplementing; settle in §13. Input: Snyk Agent Scan (formerly mcp-scan) runs servers on the host and sends descriptions to a remote API; GuardDog has no agent-surface rules ([research note](docs/research/2026-12-verify-sweep.md) §C)
+- Q7 Ask the Bulwark maintainer to version `tools list --json` and to treat it and the observation file as stable interfaces from 1.0? (Recommendation: yes; until then the per-release pin covers it)
+- Q8 How does the host run the same transitive dependencies the sandbox vetted (T-10)? Options: ship a lockfile and an install command instead of `npx`/`uvx`; accept and report the gap; or require a container image by digest (Later)
+- Q9 Sandbox network for v0.1: Docker `--internal` network (DNS only) or a shared-namespace sinkhole (DNS + raw-IP TCP, tested)? Recommendation: shared namespace; this amends decision 5's mechanism, not its intent
 
 ## 15. Spec backlog (draft)
 | Spec | Title | Traces to | Milestone |
@@ -331,9 +346,11 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 
 ## Appendix: References
 - MCP Bulwark design, README, and spec 005 (tools CLI): github.com/1337-llama/Robust-MCP-Bulwark
-- Model Context Protocol specification (`VERIFY:` current revision; Bulwark targets 2026-07-28)
-- npm provenance and `npm audit signatures` documentation (`VERIFY:`)
-- PEP 740 (index-hosted attestations) and PyPI Trusted Publishing documentation (`VERIFY:`)
+- Model Context Protocol specification, revision 2026-07-28 (compatibility with 2025-11-25), as summarized in Bulwark DESIGN §1.3
+- npm documentation: "Verifying registry signatures", "Viewing package provenance", `npm audit` (v11) command reference
+- PEP 740 (index support for digital attestations); docs.pypi.org "Attestations", "Consuming attestations", "Integrity API"
+- MCP registry documentation: "Supported package types" and official registry requirements
+- [Research note: `VERIFY:` sweep, December 2026](docs/research/2026-12-verify-sweep.md)
 - Sigstore / cosign documentation
 - OpenSSF Package Analysis (dynamic analysis design reference)
 - Docker security options reference; gVisor documentation
