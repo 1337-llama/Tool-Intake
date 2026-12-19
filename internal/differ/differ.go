@@ -345,8 +345,8 @@ func PackageDir(catalog, eco, name string) (string, error) {
 	return filepath.Join(append([]string{catalog}, parts...)...), nil
 }
 
-// noLinks refuses a path any of whose components below root is a symlink.
-func noLinks(root, p string) error {
+// NoLinks refuses a path any of whose components below root is a symlink.
+func NoLinks(root, p string) error {
 	rel, err := filepath.Rel(root, p)
 	if err != nil {
 		return err
@@ -372,7 +372,7 @@ func Baseline(catalog, eco, name, exclude string) (dir, version string, err erro
 	if err != nil {
 		return "", "", err
 	}
-	if err := noLinks(catalog, pkg); err != nil {
+	if err := NoLinks(catalog, pkg); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return "", "", nil
 		}

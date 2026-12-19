@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Status | **Approved** (2026-12-18, by the maintainer, decision 31). §1–§2 agreed in review; §3–§15 drafted and approved without section-by-section review at the maintainer's direction |
-| Version | 1.0.6 |
+| Version | 1.0.7 |
 | Last updated | 2026-12-18 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 1.0.7 | 2026-12-18 | Spec 010 build: bundle suggestions, `export` and `publish` refuse `block`; NFR-003 round trip passes against Bulwark `enforce` with the suggested config and deny rule loaded (§6.3) |
 | 1.0.6 | 2026-12-18 | Spec 009 build: provenance with `sigstore-go`; PEP 740 `VERIFY:` resolved (converted to Sigstore bundles in Go, §5.3); `provenance.unavailable` when the trust root or registry can't be reached; publisher diff ignores the ref |
 | 1.0.5 | 2026-12-18 | Spec 008 build: rule IDs B1–B5 and R1–R6 with `verdict_reasons` in the report (§5.10, §6.2); run directory layout (§6.3); `intake diff --catalog` (§6.1); `dir:` npm packages go through the sandbox |
 | 1.0.4 | 2026-12-18 | cgroup v2 `VERIFY:` resolved from the CI runner (§5.8). Spec 007 build: `intake-replay` matching rules, C5 gets Bulwark by read-only bind, comparison scope (§5.1); T-12 fixture blocked in the Docker test (§7.3) |
@@ -540,6 +541,8 @@ A JSON Schema ships with each release (`schemas/report.v1.json`); `report.md` is
 | `observed.json` | Bulwark's observation file from **C5** (snapshots and analyzer findings), which the differ reads | Trusted once merged |
 | `run.json` | The run manifest: phases, timings, images | Informational |
 | `evidence/` | `transcript.jsonl`, `sinkhole.jsonl`, `install-fs-diff.json`, `processes.jsonl`, `static.json`, `prefetch-proxy.jsonl`, and C4's `c4-fingerprints.json` and `c4-observed.json` | Evidence for reviewers; untrusted content |
+
+**As built (spec 010).** `intake export` and `intake publish` refuse a `block` verdict and a run without C5 fingerprints. `suggested-config.yaml` guesses `egress_url`, `fs_path`, and `recipient` roles from argument names and schema formats; `suggested-deny.rego` limits `egress_url` arguments to hosts seen in the run phase or declared by the script. The Docker round-trip test approves a separately installed copy from the bundle under Bulwark `enforce` and sees every tool, and the suggested rule blocks an unseen host. A catalog README and CODEOWNERS template ship in `templates/catalog/`.
 
 **Applying a bundle on the host** (UC-07; from Bulwark's code, see §1.1):
 1. Start the server once under `bulwark wrap --mode enforce --server-id ID -- <launch.txt>`. Tools stay hidden; Bulwark records its own observation.
