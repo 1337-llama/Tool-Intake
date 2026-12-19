@@ -23,5 +23,5 @@ We will write Intake and its in-container helpers in **Go**, with the same relea
 
 ## Consequences
 - **Easier:** one static binary; the Engine API client and `sigstore-go` are first-party Go; reviewers who know Bulwark's codebase can read Intake's.
-- **Harder:** PEP 740 attestation objects have their best tooling in Python. If no Go path exists, PyPI verification runs the `pypi-attestations` CLI inside a C1-style container (DESIGN.md §5.3 `VERIFY:`).
+- **Harder:** PEP 740 attestation objects have their best tooling in Python. If no Go path exists, PyPI verification runs the `pypi-attestations` CLI inside a C1-style container. (Resolved in spec 009: a Go path exists. PEP 740 attestations are converted to Sigstore bundles and verified with `sigstore-go`.)
 - **Revisit if:** Bulwark exposes a stable Go library (then direct import becomes possible, ADR-0001 option B).

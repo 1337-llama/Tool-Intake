@@ -16,3 +16,4 @@ One vertical slice per spec, built in the order of DESIGN.md §15. Each has `spe
 | [010](010-bundle-publish/spec.md) | Handoff bundle, `publish`, `export`, catalog layout, Bulwark round trip | Done |
 | [011](011-corpus-bench/spec.md) | Lab corpus and `intake bench` | Done |
 | [012](012-release-action/spec.md) | Release pipeline and GitHub Action | Done |
+| [013](013-disk-watchdog/spec.md) | Disk-usage watchdog for the install phase (T-16) | Done |

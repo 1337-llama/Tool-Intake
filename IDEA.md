@@ -82,7 +82,7 @@ An open intake pipeline and benchmark for agent extensions. Any team can put it 
 | Existing tool / approach | What it does well | Gap this project fills |
 |---|---|---|
 | MCP-specific scanners (for example Snyk Agent Scan, formerly mcp-scan) | Scan MCP servers and agent skills found in agent configs for prompt injection, tool poisoning, toxic flows, and malicious skill payloads | Runs stdio servers on the host to read their tools and sends descriptions to a remote API; no package provenance or sandboxed install run ([research note](docs/research/2026-12-verify-sweep.md) §C1) |
-| Package malware scanners (for example GuardDog, Socket) | Detect malicious npm/PyPI packages | GuardDog has no rules for tool definitions, prompts, or skills. `VERIFY:` whether Socket has any agent-surface detection (no primary source found) |
+| Package malware scanners (for example GuardDog, Socket) | Detect malicious npm/PyPI packages | GuardDog has no rules for tool definitions, prompts, or skills. Socket's own MCP-security glossary (checked 2026-12-18, https://socket.dev/glossary/mcp-security.md) describes its package firewall as answering whether an artifact is known-bad, "not 'is this tool description lying'"; it claims no tool-description scanning |
 | OpenSSF Package Analysis | Dynamic analysis of packages in a sandbox | General purpose; no MCP tool enumeration or agent-specific checks. **Design reference.** |
 | OpenSSF Scorecard | Project security posture signals | Repository health, not package behavior |
 | MCP Bulwark | Runtime pinning, policy, and audit | Starts at first use. **Intake provides its vetted baseline.** |

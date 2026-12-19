@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Status | **Approved** (2026-12-18, by the maintainer, decision 31). §1–§2 agreed in review; §3–§15 drafted and approved without section-by-section review at the maintainer's direction |
-| Version | 1.0.9 |
+| Version | 1.0.10 |
 | Last updated | 2026-12-18 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 1.0.10 | 2026-12-18 | Spec 013: T-16 `VERIFY:` resolved. `--storage-opt size` was accepted but not enforced on the local engine, so a host-side disk watchdog stops C3 above 2 GiB (§7.3) |
 | 1.0.9 | 2026-12-18 | Spec 012 build: release pipeline (image by digest, signed checksums, SBOMs, attestations, reproducibility check, verify-then-publish with the benchmark attached), GitHub Action and catalog workflow template; Bulwark taken from its signed v0.2.0 release and pinned by hash; linux/amd64 only for v0.1; decisions 32–34 (§11) |
 | 1.0.8 | 2026-12-18 | Spec 011 build: lab corpus of 25 fixtures and `intake bench`; detection and false-positive definitions, first measured numbers, and the gaps they show (§10.3); `bench` workflow |
 | 1.0.7 | 2026-12-18 | Spec 010 build: bundle suggestions, `export` and `publish` refuse `block`; NFR-003 round trip passes against Bulwark `enforce` with the suggested config and deny rule loaded (§6.3) |
@@ -623,7 +624,7 @@ Without a script, Intake calls no tools and records listings only; the report sa
 | T-13 | TB-1 | Fetcher | S / T | A registry, mirror, or path serves different bytes for the same name and version | Official registry URLs only; integrity hash checked before any parsing; registry signature and attestation verified (FR-002); a verification **failure** blocks (§5.4) | FR-001, FR-002 |
 | T-14 | TB-2 | C1 | E | A parser bug in `intake-analyze` is exploited by a crafted file | Contained in C1 (no network, non-root, no writable mounts); output is size-capped, schema-validated JSON; a C1 crash is a finding, not a pass | NFR-007; fuzzing |
 | T-15 | TB-3 | Orchestrator | I | Subject reads host secrets, such as CI tokens in the environment | Containers get an explicit, minimal environment (never the host's); no host mounts beyond read-only inputs; no Docker socket | NFR-001; env-leak fixture with a fake `AKIAEXAMPLE…` canary |
-| T-16 | TB-3 | C3/C4 | D | Fork bomb, memory or disk exhaustion, endless stdout | pids, memory, and CPU limits; `tmpfs` size limits; per-phase timeouts; bounded reads of every stream. `VERIFY:` whether `--storage-opt size` works with the CI runner's storage driver, otherwise a disk-usage watchdog | NFR-004, NFR-007 |
+| T-16 | TB-3 | C3/C4 | D | Fork bomb, memory or disk exhaustion, endless stdout | pids, memory, and CPU limits; `tmpfs` size limits; per-phase timeouts; bounded reads of every stream. C3's writable layer is measured from the host every second and the install is killed above 2 GiB (`install.limit`, spec 013). `--storage-opt size` is not used: on Docker Engine 29.9.3 with the containerd overlayfs snapshotter it was accepted and **not enforced** (16 MiB written under an 8 MiB limit). on the GitHub-hosted runner (overlay2 on ext4) it is refused: `--storage-opt is supported only for overlay over xfs with 'pquota' mount option`. The watchdog stopped the disk-filler fixture there in 1.7 s | NFR-004, NFR-007 |
 | T-17 | TB-3 | Activity logs | T / R | Subject forges or erases its own activity records | Logs are collected from outside the subject: `docker diff` through the Engine API, the sinkhole log in C2, process records from the host side (Q12). Nothing the subject can write is trusted | FR-006 |
 | T-18 | TB-5 | C5 | E | Hostile transcript content exploits `intake-replay` or Bulwark in C5 | C5 hardened like C4 with no network; replay serves bytes and parses only JSON-RPC framing; Bulwark is built to handle hostile servers | Fuzz `intake-replay` |
 | T-19 | TB-6 | CI | E | The CI token used to open catalog pull requests is stolen or abused to merge | The token can open pull requests but not merge or push to the default branch; it never enters a container (T-15) | FR-017; catalog README settings |

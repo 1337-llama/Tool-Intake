@@ -396,6 +396,10 @@ func (s *state) sandbox(ctx context.Context) {
 			s.add(report.Finding{Check: "install.failed", Phase: "install", Severity: report.SeverityMedium, Detail: err.Error()})
 			return "failed", err.Error()
 		}
+		if r.DiskLimitHit {
+			s.man.LimitsHit = append(s.man.LimitsHit, "install.disk")
+			return "limit", r.DiskWatch
+		}
 		if r.Image == "" {
 			return "failed", fmt.Sprintf("exit %d", r.ExitCode)
 		}
