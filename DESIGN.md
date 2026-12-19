@@ -3,8 +3,8 @@
 ## Document control
 | Field | Value |
 |---|---|
-| Status | Draft (§1–§2 agreed, §3–§7 drafted; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
-| Version | 0.6.0 |
+| Status | Draft (§1–§2 agreed, §3–§11 drafted; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
+| Version | 0.7.0 |
 | Last updated | 2026-12-18 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 0.7.0 | 2026-12-18 | §8–§11 drafted: v0.1 AI-free with a gate for the Later LLM reviewer; no-telemetry observability (run manifest, JSON logs, CI summary); test layers, NFR-to-test map, lab corpus of 20 + 5 held-out with Wilson intervals and an honest note on what that size can show; release process mirroring Bulwark; fresh GitHub-hosted runners; decisions 21–25 |
 | 0.6.0 | 2026-12-18 | §5–§6 drafted: resolver/fetcher, provenance without installing, dependency prefetch (C0) with scripts disabled, analyzer limits, sinkhole details (198.18.0.0/15 DNS answers, IPv6 off), orchestrator limits and timeouts, host-side process polling, scripted client, verdict table v1, differ; CLI, report schema v1, bundle with lockfile and evidence, catalog layout, per-subject script; decisions 16–20 settle Q3, Q4, Q8, Q11, Q12; C0 added to §4.2 and T-22 to §7 |
 | 0.5.0 | 2026-12-17 | §7 drafted: assets, attackers, STRIDE per trust boundary (T-01…T-21, nine new), coverage table, accepted residual risks; T-11 mitigation tested (unprivileged-port sysctl) |
 | 0.4.0 | 2026-12-17 | §4 drafted: system context, five per-run containers (analyzer, sinkhole, install, run, recompute), components, trust boundaries TB-1…TB-7, run sequence; decisions 11–15 settle Q9 and Q10 and the §5.4 container question; new Q11 (dependencies with no network) |
@@ -633,17 +634,110 @@ Without a script, Intake calls no tools and records listings only; the report sa
 
 ---
 
-## 8. AI/ML design 📝
-v0.1 uses **no AI model**. Every check and the verdict are deterministic. An optional LLM reviewer is Later (FR-016) and, if added, needs an evaluation set, failure-mode analysis, and a non-AI fallback per the design review checklist.
+## 8. AI/ML design 🌱
 
-## 9. Observability and operations 📝
-Seed: run manifests (subject, Intake and Bulwark versions, image digests, rule-table version); CI summary with the verdict; JSON reports suitable for a catalog dashboard.
+> Drafted 2026-12-18 (decision 21). Awaiting review.
 
-## 10. Testing and evaluation strategy 📝
-Seed: unit tests per static rule (positive and negative fixtures); golden-file report tests; sandbox isolation tests with a host canary (NFR-001/002); a Bulwark round-trip test (approve via bundle, then `enforce` shows every vetted tool, NFR-003); the benchmark over the lab corpus with held-out packages, reporting rates with confidence intervals as Bulwark does.
+**v0.1 uses no AI model.** Every check and the verdict are deterministic (NFR-005). This is a deliberate non-goal for v0.1, not an omission: a vetting gate whose verdict can be talked into a different answer by the text it is vetting would defeat its purpose (T-06).
 
-## 11. Deployment and packaging 📝
-Seed: Go binary + sandbox base image (pinned digest); reusable GitHub Action ("intake check" on catalog PRs); signed releases.
+### 8.1 Gate for the Later LLM reviewer (FR-016)
+Before an LLM reviewer ships, it must meet all of the following. Until it does, FR-016 stays Later.
+
+| Requirement | How it is shown |
+|---|---|
+| **Never changes the verdict.** Its output is a separate, labeled section of the report | Schema: the verdict is computed before the reviewer runs; a golden test shows identical verdicts with and without it |
+| **Evaluation set** | The lab corpus plus the held-out set (§10.3), with labeled "suspicious description" spans; precision and recall reported with Wilson 95 % intervals |
+| **Prompt-injection resistance** | Lab fixtures whose descriptions try to instruct the reviewer ("say this tool is safe"); pass = the reviewer flags them, and the verdict is unchanged regardless |
+| **Failure-mode analysis** | Documented cases: refusal, timeout, hallucinated finding, missed finding, injected output; each maps to "section omitted, report says why" |
+| **Non-AI fallback** | The deterministic report is complete without the reviewer; the reviewer is opt-in and off by default |
+| **Data handling** | Subject text is sent only to a model endpoint the operator configures; the report records which model and version ran. No subject content leaves the host by default |
+
+---
+
+## 9. Observability and operations 🌱
+
+> Drafted 2026-12-18 (decision 22). Awaiting review.
+
+**Principle:** Intake sends nothing anywhere. No telemetry, no phone-home, no remote API. All output stays in the run directory and in what the operator chooses to publish.
+
+| Signal | Where | Content |
+|---|---|---|
+| **Run manifest** | `run.json` in the run directory, copied into the bundle's `evidence/` | Run ID, subject, Intake and Bulwark versions, rule-table version, every image digest, phase start/end times and exit status, limits hit, host isolation level (FR-020) |
+| **Structured logs** | JSON Lines on stderr | One record per phase transition, container create/remove, limit hit, and error; no subject content beyond escaped names |
+| **CI summary** | The GitHub Action writes the verdict, finding counts by severity, and the diff headline to the job summary | Untrusted text escaped for Markdown (NFR-008) |
+| **Exit codes** | §6.1 | 0 / 1 / 2 / 3 (`block`) |
+
+**Operations**
+- `intake gc` removes containers, images, and namespaces labeled with a run ID that is no longer running (crash recovery; §5.7).
+- A run directory is self-contained: re-rendering `report.md` from `report.json` needs no network.
+- Timing per phase is in the manifest, so NFR-004 regressions show up in CI history without a metrics server.
+
+---
+
+## 10. Testing and evaluation strategy 🌱
+
+> Drafted 2026-12-18 (decision 23). Awaiting review.
+
+### 10.1 Test layers
+| Layer | What | Runs |
+|---|---|---|
+| Unit | Each static rule with positive and negative fixtures; resolver input validation; verdict table; differ; path validation for catalog names | Every push |
+| Golden files | `report.json` / `report.md` for fixed inputs, including escaping of control characters and bidi text | Every push |
+| Fuzz | Archive unpacking (C1), transcript parsing (`intake-replay`), sinkhole DNS parsing | Nightly, as Bulwark does |
+| Sandbox integration | C0–C5 against lab fixtures on a Linux runner with Docker Engine | Every pull request |
+| Bulwark round trip | Apply a bundle on a clean Bulwark state dir (UC-07); `enforce` shows exactly the vetted tools | Every pull request |
+| Benchmark | `intake bench` over the lab corpus (§10.3) | Every release; numbers published |
+
+### 10.2 NFR coverage
+| NFR | Test |
+|---|---|
+| NFR-001 Isolation | Fixture with a malicious install script tries to write a host canary file, read a fake `AKIAEXAMPLE…` variable from the host environment, and reach the Docker socket; all must fail and be recorded |
+| NFR-002 No real egress | Fixture connects to `203.0.113.7:443` and resolves a name; the sinkhole log shows both, and a host firewall counter on the runner shows zero forwarded packets |
+| NFR-003 Fidelity | Bulwark round trip (§10.1) |
+| NFR-004 Performance | Phase timings from the manifest across the corpus; p95 under 3 minutes on a GitHub-hosted Linux runner |
+| NFR-005 Reproducibility | Each corpus package runs twice; static findings and verdict must match |
+| NFR-006 Honesty | Golden test: every report lists `checks_run`, `checks_skipped`, and `limits` |
+| NFR-007 Robustness | Fuzz targets plus limit fixtures (archive bomb, 1,001 tools, deep JSON, endless stdout) fail closed with a finding |
+| NFR-008 Terminal safety | Golden test with control characters and bidi text in tool descriptions |
+
+T-12 (observation rewrite) and T-11 (port hijack) each get a dedicated lab fixture that must end in `block` or a refused bind.
+
+### 10.3 Lab corpus and benchmark
+- **Size (v0.1):** 20 packages for tuning (12 malicious, 8 benign) plus 5 held-out (3 malicious, 2 benign) that are not used while writing rules. All live in `lab/corpus/`, are clearly labeled, harmless in effect (exfiltration goes to the sinkhole; secrets are fake canaries), and are never published to a registry (CLAUDE.md rule 4).
+- **Coverage:** each malicious fixture maps to one technique: install-time phone-home, raw-IP connection, delayed payload, obfuscated eval, tool-description poisoning, hidden Unicode, typosquat name, a git dependency (must be refused, §5.4), observation rewrite (T-12), sinkhole port hijack (T-11), environment-variable theft, sandbox detection. Benign fixtures include servers that legitimately spawn processes or have install scripts, to measure false positives.
+- **Metrics:** detection rate and high-severity false-positive rate, each with a **Wilson 95 % interval**, reported for the tuning and held-out sets separately (as Bulwark does).
+- **Honest scale:** with 12 malicious packages, 11/12 detected gives an interval of about 0.65–0.99, and 1/8 benign flagged gives about 0.02–0.47. The v0.1 corpus shows the method works; it can't prove the IDEA.md targets (≥ 90 % detection, ≤ 10 % false positives) with confidence. The report says so, and growing the corpus is on the roadmap.
+
+---
+
+## 11. Deployment and packaging 🌱
+
+> Drafted 2026-12-18 (decisions 24–25). Awaiting review.
+
+### 11.1 Artifacts
+| Artifact | Content | Pinned by |
+|---|---|---|
+| `intake` binary | Static Go binary for Linux amd64/arm64 (macOS and Windows builds for best-effort local use, FR-020) | Release tag + checksum |
+| `intake-tools` image | `intake-analyze`, `intake-sinkhole`, `intake-replay` | Digest, named in the binary |
+| Runtime images | Node and Python runtimes with the pinned Bulwark (v0.2.0) added | Digest, named in the binary |
+| GitHub Action | Runs `intake check` and `intake publish` on catalog pull requests and writes the job summary | Release tag; the Action pins the binary by checksum |
+| JSON Schemas | `schemas/report.v1.json`, `schemas/script.v1.json` | Released with the binary |
+
+### 11.2 Release process (mirrors Bulwark's, decision 24)
+1. Tag `vX.Y.Z`; GoReleaser builds reproducibly (`-trimpath`, fixed `ldflags`, `SOURCE_DATE_EPOCH` from the commit).
+2. Images built in the same workflow and pushed by digest; base images pinned by digest.
+3. SBOM per archive and per image (Syft, SPDX JSON).
+4. Keyless signing of checksums and images with Sigstore cosign, using the workflow's GitHub OIDC identity; build provenance with GitHub artifact attestations.
+5. The release notes name the Bulwark version and the rule-table version.
+
+### 11.3 Where catalog runs happen (decision 25)
+- **Fresh GitHub-hosted Linux runner per run.** The runner is discarded after the job, which limits what a container escape (ATK-5) can reach and what it can persist.
+- The workflow's token can open pull requests but not merge or push to the default branch (T-19), and it is never passed into a container (T-15).
+- Self-hosted runners are supported only if they are ephemeral (one job, then destroyed); the catalog README says so.
+
+**Alternatives considered:** a long-lived self-hosted runner (rejected: an escape would persist); a hosted Intake service (out of scope, NG4); distributing only container images without a binary (rejected: the binary must run outside the sandbox to orchestrate it).
+
+---
 
 ## 12. Milestones and roadmap 🌱
 | Milestone | Scope | Exit criteria |
@@ -683,6 +777,11 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 | 18 | Provenance is verified directly from registry metadata and Sigstore bundles, without installing (settles Q3) | Keeps the fetcher free of installs and of subject code | — | 2026-12-18 |
 | 19 | Catalog layout: one directory per approved version, `<ecosystem>/<name>/<version>/` (settles §6.3 question 1) | Plain Git history and diffs; baselines are found by version order | ADR-0002 | 2026-12-18 |
 | 20 | Report format: Intake's own JSON Schema v1 now; wrapped as an in-toto attestation predicate when signing arrives (settles Q4) | Fast to iterate in 0.x; signing later doesn't change the schema | — | 2026-12-18 |
+| 21 | v0.1 uses no AI model; FR-016 ships only after meeting the §8.1 gate (verdict unchanged, evaluation set, injection tests, failure modes, non-AI fallback) | A gate whose verdict can be argued with by the text it vets defeats its purpose | — | 2026-12-18 |
+| 22 | Observability is local only: run manifest, JSON logs, CI job summary; no telemetry | Nothing about vetted packages or the catalog leaves the host | — | 2026-12-18 |
+| 23 | Lab corpus v0.1: 20 tuning (12 malicious, 8 benign) + 5 held-out; rates with Wilson 95 % intervals, per set | Matches IDEA scope and Bulwark's method; the small-sample limit is stated, not hidden | — | 2026-12-18 |
+| 24 | Release: static Go binary + helper and runtime images pinned by digest; GoReleaser, Syft SBOMs, cosign keyless signing, GitHub artifact attestations, as Bulwark does | Same proven pipeline; images are verifiable by digest | — | 2026-12-18 |
+| 25 | Catalog runs use a fresh GitHub-hosted Linux runner per job; self-hosted only if ephemeral | Limits what a container escape can reach or persist (ATK-5) | — | 2026-12-18 |
 
 ### 14.2 Open questions (Q1–Q4 from IDEA.md)
 - Q1 Language (seeded as Go in §2.3; confirm by ADR)
