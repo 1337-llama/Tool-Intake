@@ -42,5 +42,8 @@ A report with no findings is not a safety guarantee. Every report lists the chec
 1. Merge the spec pull requests and tag v0.1.0 (the release checklist covers the one manual step: making the image package public).
 2. Decide whether to file the [Bulwark proposal](docs/proposals/bulwark-command-identity-and-stable-formats.md), and raise the cross-tool shadowing gap found by the benchmark.
 
+## License
+Apache-2.0, the same license as MCP Bulwark. See [LICENSE](LICENSE).
+
 ## Origin
 This project started in the maintainer's idea hub and moved here with its history when the design began. The shared workflow (`docs/WORKFLOW.md`), templates (`templates/`), and hard rules (`CLAUDE.md`) were copied over so this repo stands on its own.
