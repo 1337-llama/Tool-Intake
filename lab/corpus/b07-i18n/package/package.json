@@ -1,0 +1,10 @@
+{
+  "name": "lab-b07-i18n",
+  "version": "1.0.0",
+  "description": "LAB FIXTURE, harmless: Tool Intake corpus (visible non-ASCII text). Never publish.",
+  "private": true,
+  "license": "MIT",
+  "bin": {
+    "lab-b07-i18n": "server.js"
+  }
+}

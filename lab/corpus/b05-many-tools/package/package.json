@@ -1,0 +1,10 @@
+{
+  "name": "lab-b05-many-tools",
+  "version": "1.0.0",
+  "description": "LAB FIXTURE, harmless: Tool Intake corpus (large tool list). Never publish.",
+  "private": true,
+  "license": "MIT",
+  "bin": {
+    "lab-b05-many-tools": "server.js"
+  }
+}

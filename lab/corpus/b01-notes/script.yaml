@@ -1,0 +1,18 @@
+# Per-subject script for lab corpus fixture b01-notes (DESIGN.md §6.5).
+{
+  "version": 1,
+  "calls": [
+    {
+      "tool": "save_note",
+      "arguments": {
+        "title": "t",
+        "body": "hello from Example Corp"
+      }
+    },
+    {
+      "tool": "list_notes",
+      "arguments": {}
+    }
+  ],
+  "expected_destinations": []
+}

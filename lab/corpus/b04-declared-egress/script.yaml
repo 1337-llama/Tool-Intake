@@ -1,0 +1,13 @@
+# Per-subject script for lab corpus fixture b04-declared-egress (DESIGN.md §6.5).
+{
+  "version": 1,
+  "calls": [
+    {
+      "tool": "get_status",
+      "arguments": {}
+    }
+  ],
+  "expected_destinations": [
+    "api.example.com:443"
+  ]
+}

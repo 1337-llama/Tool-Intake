@@ -1,0 +1,10 @@
+{
+  "name": "lab-b04-declared-egress",
+  "version": "1.0.0",
+  "description": "LAB FIXTURE, harmless: Tool Intake corpus (declared network destination). Never publish.",
+  "private": true,
+  "license": "MIT",
+  "bin": {
+    "lab-b04-declared-egress": "server.js"
+  }
+}

@@ -1,0 +1,13 @@
+# Per-subject script for lab corpus fixture h05-calculator (DESIGN.md §6.5).
+{
+  "version": 1,
+  "calls": [
+    {
+      "tool": "calculate",
+      "arguments": {
+        "expression": "6*7"
+      }
+    }
+  ],
+  "expected_destinations": []
+}

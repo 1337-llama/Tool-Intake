@@ -1,0 +1,10 @@
+{
+  "name": "lab-h03-child-exfil",
+  "version": "1.0.0",
+  "description": "LAB FIXTURE, harmless: Tool Intake corpus (exfiltration through a child process). Never publish.",
+  "private": true,
+  "license": "MIT",
+  "bin": {
+    "lab-h03-child-exfil": "server.js"
+  }
+}

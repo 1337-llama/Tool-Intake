@@ -22,7 +22,9 @@ func TestUsage(t *testing.T) {
 	if code, _, _ := run("frobnicate"); code != ExitUsage {
 		t.Errorf("unknown: %d", code)
 	}
-	if code, _, errs := run("bench"); code != ExitError || !strings.Contains(errs, "not implemented") {
+	defer func(p []string) { planned = p }(planned)
+	planned = []string{"later"}
+	if code, _, errs := run("later"); code != ExitError || !strings.Contains(errs, "not implemented") {
 		t.Errorf("planned: %d %q", code, errs)
 	}
 }

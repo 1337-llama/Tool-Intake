@@ -10,6 +10,7 @@
 | [IDEA.md](IDEA.md) | Ready for design | Problem, goals, scope, success metrics |
 | [DESIGN.md](DESIGN.md) | Approved (v1.0.0) | Requirements, pipeline, Bulwark handoff, sandbox, threat model, and spec backlog, to be finished section by section with Claude |
 | [CLAUDE.md](CLAUDE.md) | Active | Project context and guardrails for Claude |
+| [docs/bench/](docs/bench/README.md) | Published | Benchmark results over the lab corpus (detection and false-positive rates with intervals) |
 
 ## The core idea in one picture
 
