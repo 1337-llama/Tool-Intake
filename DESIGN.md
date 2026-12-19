@@ -3,8 +3,8 @@
 ## Document control
 | Field | Value |
 |---|---|
-| Status | Draft (§1–§2 agreed, §3 drafted; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
-| Version | 0.3.0 |
+| Status | Draft (§1–§2 agreed, §3–§4 drafted; ✅ = agreed, 🌱 = starting material, 📝 = not yet written) |
+| Version | 0.4.0 |
 | Last updated | 2026-12-17 |
 | Idea brief | [IDEA.md](IDEA.md) |
 | Reviewers | Staff security engineer, platform engineer, MCP Bulwark maintainer (roles) |
@@ -12,6 +12,7 @@
 ### Change history
 | Version | Date | Summary |
 |---|---|---|
+| 0.4.0 | 2026-12-17 | §4 drafted: system context, five per-run containers (analyzer, sinkhole, install, run, recompute), components, trust boundaries TB-1…TB-7, run sequence; decisions 11–15 settle Q9 and Q10 and the §5.4 container question; new Q11 (dependencies with no network) |
 | 0.3.0 | 2026-12-17 | §3 drafted: actors (CI as a system actor), eight use cases in tables with FR traces, UC-01 sequence diagram; new UC-06 (reject) and UC-07 (apply bundle to Bulwark), UC-08 Later; FR-020 (report records host isolation level); decisions 6–10 |
 | 0.2.3 | 2026-12-16 | ADR-0001 (reuse Bulwark in the sandbox) and ADR-0002 (Git catalog repo) written and linked from decisions 3 and 4; T-12 (subject rewrites Bulwark's observation inside the sandbox) and Q10 added |
 | 0.2.2 | 2026-12-16 | `VERIFY:` sweep ([research note](docs/research/2026-12-verify-sweep.md)): Bulwark fingerprints-file, `command_digest`, and versioning behavior read from its code; npm, PyPI, and MCP registry provenance documented with exact commands and endpoints; FR-005 corrected for MCP 2026-07-28 (no `initialize`); sandbox experiment shows an `--internal` network can't see raw-IP connections (§5.2); T-10, T-11 and Q7–Q9 added |
@@ -247,43 +248,113 @@ sequenceDiagram
 
 ## 4. Architecture 🌱
 
-### 4.1 Pipeline overview
+> Drafted 2026-12-17 from the maintainer's answers to the §4 questions (decisions 11–15). Awaiting review before it is marked ✅.
+
+### 4.1 System context
 
 ```mermaid
 flowchart LR
-  REQ(["Intake request<br/>npm:pkg@1.2.3"]) --> RES["Resolve<br/>exact version + hash"]
-  RES --> FET["Fetch & unpack<br/>(no code runs)"]
-  FET --> PROV["Provenance checks"]
-  FET --> STAT["Static checks"]
-  FET --> SB
-  subgraph SB["Sandbox (disposable container)"]
-    INST["Install phase<br/>(scripts run here)"] --> RUN["Run phase:<br/>bulwark wrap -- server"]
-    CLI["Scripted MCP client"] --> RUN
+  PE(["Platform engineer / CI"]) -->|intake check, publish| IN
+  DEV(["Developer"]) -->|intake check| IN
+  subgraph HOST["Linux host: CI runner or workstation"]
+    IN["Intake CLI<br/>(Go, trusted)"]
+    DE[["Docker Engine"]]
+    IN -->|Engine API, unix socket| DE
   end
-  SB --> OBS[("Observation<br/>Bulwark observed.json<br/>+ fs / proc / net logs")]
-  PROV & STAT & OBS --> VER["Verdict rules"]
-  BASE[("Baseline<br/>last approved run")] --> DIFF["Diff"]
-  OBS --> DIFF
-  VER & DIFF --> REP["Intake report<br/>md + json"]
-  REP --> HUM(["Human review"])
-  HUM -->|approve| HB["Handoff bundle<br/>fingerprints, command,<br/>suggested policy"]
-  HB --> BW["MCP Bulwark on the host<br/>tools approve --all"]
+  REG[("npm / PyPI registries<br/>Sigstore trust root")] -->|artifacts, metadata,<br/>attestations| IN
+  IN -->|report + bundle<br/>working tree only| CAT[("Catalog repo")]
+  RV(["Security reviewer"]) -->|merge = approve| CAT
+  CAT -->|bundle| BW["MCP Bulwark on the<br/>agent host (UC-07)"]
 ```
 
-### 4.2 Components
-| Component | Responsibility |
-|---|---|
-| Resolver | Turns a request into an exact subject; rejects ranges and floating tags |
-| Fetcher | Downloads the artifact, checks the registry's integrity hash, unpacks it with size and file-count limits |
-| Provenance checker | Verifies signatures and attestations per ecosystem; records what was checked |
-| Static analyzer | Rules over install scripts, source, and manifests |
-| Sandbox runner | Builds and runs the disposable container for the install and run phases; collects activity logs |
-| Scripted client | Drives the MCP session through Bulwark inside the sandbox |
-| Verdict engine | Applies the versioned rule table to findings |
-| Differ | Compares a run with the baseline |
-| Reporter | Markdown and JSON reports; escapes untrusted text |
-| Exporter | Builds the Bulwark handoff bundle |
-| CLI | `intake` commands (§6.1) |
+Only the Intake process talks to the network, and only to package registries and Sigstore. Subject code never runs on the host: it runs in containers the Intake process creates through the Docker Engine API (decision 11).
+
+### 4.2 Containers in one intake run
+Every container is created per run, labeled with the run ID, and removed at the end. Images are pinned by digest and named in the Intake release.
+
+| # | Container | Image | Runs | Network | Privileges | Purpose |
+|---|---|---|---|---|---|---|
+| C1 | **Analyzer** | `intake-tools` | Intake's `intake-analyze` | `none` | Non-root, `--cap-drop ALL`, read-only rootfs, artifact mounted read-only | Unpack the artifact with limits and run static checks; findings as bounded JSON on stdout (decision 15) |
+| C2 | **Sinkhole** | `intake-tools` | Intake's `intake-sinkhole` | `none`; owns the shared loopback-only namespace | Non-root process with only `NET_ADMIN` (to install its `REDIRECT` rules and route at start) | Record DNS, TCP (with original destination), and UDP attempts from C3 and C4 (decision 12) |
+| C3 | **Install** | Runtime image (`node` or `python`) + pinned Bulwark | Package manager, offline, from the prefetched dependency set | `container:C2` | Non-root, `--cap-drop ALL`, `no-new-privileges`, pids/memory/CPU limits; writable rootfs so `docker diff` records install-time writes | Install phase. Afterwards Intake records `docker diff` and commits the container to a run-local image I1 (decision 14) |
+| C4 | **Run** | I1 | `bulwark wrap --mode warn -- <launch>` | `container:C2` | As C3, plus `--read-only` rootfs and `tmpfs` for the work and Bulwark state directories | Run phase. stdin/stdout attached to Intake's scripted client on the host |
+| C5 | **Recompute** | Runtime image + pinned Bulwark + `intake-replay` | `bulwark wrap -- intake-replay <transcript>` | `none` | As C4 | Recompute fingerprints and analyzer findings from the client's transcript, with no subject code present (decision 13) |
+
+```mermaid
+flowchart TB
+  subgraph H["Host: Intake process (trusted)"]
+    FET["Resolver + fetcher<br/>+ provenance"] --> PF["Dependency prefetch<br/>(Q11)"]
+    ORCH["Orchestrator<br/>(Engine API)"]
+    CL["Scripted MCP client<br/>+ transcript"]
+    VER["Verdict, differ,<br/>reporter, exporter"]
+  end
+  FET -->|artifact, read-only| C1["C1 Analyzer<br/>no network"]
+  C1 -->|static findings| VER
+  subgraph NS["Shared loopback-only network namespace"]
+    C2["C2 Sinkhole"]
+    C3["C3 Install phase"]
+    C4["C4 Run phase<br/>bulwark wrap -- subject"]
+  end
+  PF -->|offline dependency set| C3
+  C3 -->|docker commit → I1| C4
+  CL <-->|stdio JSON-RPC| C4
+  CL -->|transcript| C5["C5 Recompute<br/>no subject, no network"]
+  C2 -->|network log| VER
+  C3 -->|fs diff, proc log| VER
+  C4 -->|untrusted observation| VER
+  C5 -->|trusted fingerprints<br/>+ findings| VER
+  VER --> OUT[("Report + handoff bundle")]
+```
+
+### 4.3 Components
+**Host-side (in the `intake` binary, trusted):**
+| Component | Responsibility | Requirements |
+|---|---|---|
+| CLI | `intake` commands and exit codes (§6.1) | — |
+| Resolver | Request → exact subject (ecosystem, name, version, integrity); rejects ranges and floating tags | FR-001 |
+| Fetcher | Downloads the artifact and checks the registry's integrity hash **before** anything parses it; never unpacks on the host | FR-001, NFR-001 |
+| Provenance checker | Verifies registry signatures and attestations with the Sigstore library, without installing anything (§14.2 Q3) | FR-002 |
+| Dependency prefetcher | Produces the offline dependency set and lockfile that C3 installs from (Q11, new) | FR-005, T-10 |
+| Orchestrator | Creates, wires, and removes C1–C5 through the Engine API; applies the hardening flags; enforces per-phase timeouts | FR-005, FR-006, FR-018, NFR-004 |
+| Scripted client | Speaks MCP to C4 over stdio (`server/discover`, falling back to `initialize`; list calls; per-subject sample calls); records every message in a bounded transcript | FR-005, T-12 |
+| Verdict engine | Applies the versioned rule table, including the C4-vs-C5 cross-check | FR-009, NFR-005 |
+| Differ | Compares a run with the catalog baseline | FR-008 |
+| Reporter | Markdown and JSON reports; escapes untrusted text; states host isolation level | FR-010, FR-020, NFR-006, NFR-008 |
+| Exporter / publisher | Builds the handoff bundle from **C5's** output; writes it into the catalog working tree | FR-011, FR-017 |
+
+**In-container helpers (in the `intake-tools` image, trusted code handling hostile data):**
+| Component | Container | Responsibility |
+|---|---|---|
+| `intake-analyze` | C1 | Safe unpacking (path, symlink, size, count, depth limits) and the static rules of §5.3 |
+| `intake-sinkhole` | C2 | Answers each DNS query with a unique address from a reserved, non-loopback range (so the follow-up connection is redirected and tied back to the name; loopback answers would bypass the `REDIRECT`), accepts TCP and UDP, logs original destinations, forwards nothing |
+| `intake-replay` | C5 | A minimal stdio MCP server that answers `server/discover`/`initialize` and the list calls byte-for-byte from the transcript |
+
+### 4.4 Trust boundaries
+These are the boundaries §7 must cover.
+
+| ID | Boundary | What crosses it | Direction of distrust |
+|---|---|---|---|
+| TB-1 | Registries → Intake | Artifacts, metadata, attestation bundles | Registry content is untrusted until its integrity and signatures check out |
+| TB-2 | Intake → C1 | The raw artifact | C1 treats the artifact as hostile; Intake treats C1's output as bounded, schema-checked JSON |
+| TB-3 | Intake ↔ C3/C4 | Subject code, stdio messages, activity logs, Bulwark's observation | Everything from C3/C4 is untrusted, including the observation (T-12) |
+| TB-4 | C3/C4 ↔ C2 | All network attempts, over loopback in one namespace | C2 parses hostile traffic; the subject can't change routes or rules |
+| TB-5 | Intake → C5 | The transcript | Transcript content is server-supplied, so C5 is hardened like C4 even though no subject code runs |
+| TB-6 | Intake → catalog repo | Report and bundle files in a working tree | Review by a person; Intake never commits or merges |
+| TB-7 | Catalog → agent host | The merged bundle | Bulwark re-observes and matches on the host (UC-07) |
+
+### 4.5 Run sequence (data flow)
+1. **Resolve and fetch** on the host; verify integrity and provenance (TB-1).
+2. **Analyze** in C1 (TB-2). Runs in parallel with step 3.
+3. **Prefetch dependencies** into an offline set and lockfile (Q11).
+4. **Start C2**, which sets up its namespace and listeners.
+5. **Install** in C3 from the offline set; record `docker diff` and the process log; commit C3 to I1.
+6. **Run** C4 from I1; the scripted client drives the session and records the transcript; collect Bulwark's observation (untrusted) and the sinkhole log.
+7. **Recompute** in C5 from the transcript; compare C4's observation with C5's. Any difference is a high finding, `integrity.observation_mismatch`, and the verdict is `block`.
+8. **Verdict, diff, report, bundle** on the host, using C5's fingerprints only.
+
+**Questions to resolve**
+1. (Q11, new) **Dependencies with no network.** C3 has no egress, so it can't download a package's dependencies. Options: (a) the host resolves and downloads the full dependency set with scripts disabled (`npm` with `--ignore-scripts`; `pip download --only-binary=:all:`), then mounts it read-only into C3 for an offline install; (b) a separate prefetch container with egress only to the registry; (c) allow registry egress in C3 itself. Recommendation: (a). No package code runs on the host, and the resolved lockfile also answers Q8 (T-10), because the host can install from the same lock. Python packages whose dependencies exist only as sdists would need a build step; in v0.1 they get a finding and the run stops at `review`.
+2. Process recording in C3/C4 (FR-006): polling `docker top` misses short-lived processes. A tracer inside the namespace, or an eBPF-based recorder on the host, is the alternative. Settle in §5 with a measured comparison.
 
 ---
 
@@ -299,9 +370,9 @@ Running the subject as `bulwark wrap --mode warn --server-id <subject> -- <exact
 
 ### 5.2 Sandbox (draft)
 - **Runtime:** Docker with `--network none` (default), `--read-only` root filesystem plus a `tmpfs` work directory, `--cap-drop ALL`, `--security-opt no-new-privileges`, a non-root user, and `--pids-limit`, `--memory`, and CPU limits.
-- **Phases:** a fresh container for install, then a snapshot (or a second container from the installed layer) for the run phase, so install-time and run-time activity are logged separately.
+- **Phases:** an install container (C3, writable rootfs so `docker diff` captures install-time writes), committed to a run-local image, then a run container (C4) from that image with a read-only rootfs (decision 14, §4.2).
 - **Activity logging:** file-system diff of the container layer; process list over time; DNS lookups and TCP connection attempts captured by the **sinkhole** with no route out (FR-018).
-- **Finding ([research note](docs/research/2026-12-verify-sweep.md) §D):** on a Docker `--internal` network a container has **no default route**, so a raw-IP `connect()` fails locally with `Network unreachable` and never reaches a sinkhole; routing via the sinkhole doesn't help, because the host's `DOCKER-INTERNAL` chain drops bridged frames for off-subnet destinations. `--dns <sinkhole>` does capture DNS. A **shared network namespace** (sinkhole owns a loopback-only namespace with a default route on `lo` and a `nat OUTPUT REDIRECT`; the subject joins with `--network container:<sinkhole>` and no capabilities) captured both raw-IP TCP and DNS in the same test. Choosing between them is §14.2 Q9 (recommendation: shared namespace).
+- **Finding ([research note](docs/research/2026-12-verify-sweep.md) §D):** on a Docker `--internal` network a container has **no default route**, so a raw-IP `connect()` fails locally with `Network unreachable` and never reaches a sinkhole; routing via the sinkhole doesn't help, because the host's `DOCKER-INTERNAL` chain drops bridged frames for off-subnet destinations. `--dns <sinkhole>` does capture DNS. A **shared network namespace** (sinkhole owns a loopback-only namespace with a default route on `lo` and a `nat OUTPUT REDIRECT`; the subject joins with `--network container:<sinkhole>` and no capabilities) captured both raw-IP TCP and DNS in the same test. Decision 12 adopts the shared namespace (§4.2, C2).
 - **Stronger isolation later:** gVisor (`runsc`) or microVMs (§13).
 - **Evasion is expected:** a subject can detect the sandbox or wait. Reports state this (NFR-006). Bulwark's runtime pinning and policy remain the second layer.
 
@@ -320,8 +391,8 @@ Running the subject as `bulwark wrap --mode warn --server-id <subject> -- <exact
 - `no-findings`: nothing above. The report still says "no findings with these checks", never "safe".
 
 **Questions to resolve**
-1. One container with a filesystem snapshot between phases, or two containers?
-2. ~~Does the sinkhole also need packet capture for raw-IP connections?~~ Answered by experiment (§5.2 finding): an `--internal` network can't see them at all; a shared-namespace `REDIRECT` can, without packet capture. The remaining choice is §14.2 Q9.
+1. ~~One container with a filesystem snapshot between phases, or two containers?~~ Two containers (decision 14).
+2. ~~Does the sinkhole also need packet capture for raw-IP connections?~~ Answered by experiment (§5.2 finding): an `--internal` network can't see them at all; a shared-namespace `REDIRECT` can, without packet capture. Decision 12 adopts it.
 3. Which typosquat reference list (top-N packages) is used, and how is it kept current?
 
 ---
@@ -436,6 +507,11 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 | 8 | Add UC-06 (reject) and UC-07 (apply bundle to Bulwark) to the MVP; network-dependent servers (UC-08) are Later | Rejection and the host handoff are part of every real approval; egress forwarding is already Later (FR-019) | — | 2026-12-17 |
 | 9 | Local checks on non-Linux hosts run, with the report flagging that isolation is not guaranteed (FR-020) | Keeps UC-03 useful for developers on Docker Desktop without overstating isolation (decision 2) | — | 2026-12-17 |
 | 10 | Abuse cases stay in §7; §3 only links to them | One place for threats avoids drift between sections | — | 2026-12-17 |
+| 11 | Intake drives Docker through the Engine API (Go client over the unix socket), not the `docker` CLI | Structured errors and no shell parsing of untrusted strings | — | 2026-12-17 |
+| 12 | Sandbox network is a shared loopback-only namespace owned by a sinkhole container; subject containers join it with no capabilities (settles Q9; amends decision 5's mechanism, not its intent) | Only layout tested to capture raw-IP TCP, UDP, and DNS with no path off the host ([research note](docs/research/2026-12-verify-sweep.md) §D) | — | 2026-12-17 |
+| 13 | The scripted client records a transcript outside the sandbox; a subject-free recompute container (C5) runs the pinned Bulwark over a replay of it; a mismatch with the sandbox's observation blocks the run; the bundle uses C5's output (settles Q10) | Removes T-12 without a Bulwark change | ADR-0001 | 2026-12-17 |
+| 14 | Install and run phases use two containers, with the install container committed to a run-local image | Clean, separate file-system records per phase; the run phase can use a read-only rootfs | — | 2026-12-17 |
+| 15 | Unpacking and static analysis run in their own no-network container (C1), not in the host process | Archive parsing is a classic bug surface (T-02, T-03); Docker is already required | — | 2026-12-17 |
 
 ### 14.2 Open questions (Q1–Q4 from IDEA.md)
 - Q1 Language (seeded as Go in §2.3; confirm by ADR)
@@ -446,8 +522,10 @@ Expected ADRs: reuse Bulwark in the sandbox vs. a shared library vs. reimplement
 - Q6 Positioning against existing package scanners (IDEA.md risk R3): what Intake adds, and where it should call them instead of reimplementing; settle in §13. Input: Snyk Agent Scan (formerly mcp-scan) runs servers on the host and sends descriptions to a remote API; GuardDog has no agent-surface rules ([research note](docs/research/2026-12-verify-sweep.md) §C)
 - Q7 Ask the Bulwark maintainer to version `tools list --json` and to treat it and the observation file as stable interfaces from 1.0? (Recommendation: yes; until then the per-release pin covers it)
 - Q8 How does the host run the same transitive dependencies the sandbox vetted (T-10)? Options: ship a lockfile and an install command instead of `npx`/`uvx`; accept and report the gap; or require a container image by digest (Later)
-- Q9 Sandbox network for v0.1: Docker `--internal` network (DNS only) or a shared-namespace sinkhole (DNS + raw-IP TCP, tested)? Recommendation: shared namespace; this amends decision 5's mechanism, not its intent
-- Q10 How is Bulwark's observation protected from the subject it wraps (T-12)? Options: (a) Intake's scripted client, outside the container, records every listing it receives and the run blocks if the observation's snapshots differ; then a second, subject-free container runs the pinned Bulwark over those recorded listings to recompute fingerprints; (b) ask Bulwark for a mode that runs the child under a different user ID; (c) both. Recommendation: (a) for v0.1, because it needs no Bulwark change, and propose (b) upstream. The recompute in (a) needs no Bulwark feature: `bulwark wrap` accepts any stdio command, so a small trusted replay server that answers `server/discover` and the list calls from the recording is enough
+- Q9 ~~Sandbox network for v0.1~~ **Settled by decision 12** (shared namespace). Docker `--internal` network (DNS only) or a shared-namespace sinkhole (DNS + raw-IP TCP, tested)? Recommendation: shared namespace; this amends decision 5's mechanism, not its intent
+- Q10 ~~How is Bulwark's observation protected~~ **Settled by decision 13** (option a; propose (b) upstream). Original question: How is Bulwark's observation protected from the subject it wraps (T-12)? Options: (a) Intake's scripted client, outside the container, records every listing it receives and the run blocks if the observation's snapshots differ; then a second, subject-free container runs the pinned Bulwark over those recorded listings to recompute fingerprints; (b) ask Bulwark for a mode that runs the child under a different user ID; (c) both. Recommendation: (a) for v0.1, because it needs no Bulwark change, and propose (b) upstream. The recompute in (a) needs no Bulwark feature: `bulwark wrap` accepts any stdio command, so a small trusted replay server that answers `server/discover` and the list calls from the recording is enough
+- Q11 Dependencies with no network (§4.5 question 1). Recommendation: host-side prefetch with scripts disabled, mounted read-only into C3; also answers Q8
+- Q12 Process recording mechanism for FR-006 (§4.5 question 2); settle in §5
 
 ## 15. Spec backlog (draft)
 | Spec | Title | Traces to | Milestone |
