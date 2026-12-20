@@ -492,9 +492,38 @@ func (c *Client) ImageExists(ctx context.Context, ref string) (bool, error) {
 	return err == nil, err
 }
 
-// Pull pulls ref (name:tag or name@digest) and waits for it to finish.
-// The engine streams JSON progress; an error message in it fails the pull.
+// pullBackoff is the wait before each retry of a rate-limited pull. A var so
+// tests can shorten it.
+var pullBackoff = []time.Duration{5 * time.Second, 15 * time.Second, 45 * time.Second}
+
+// rateLimited reports whether a pull error is a registry rate limit, such as
+// Docker Hub's unauthenticated limit on shared CI runners.
+func rateLimited(err error) bool {
+	m := strings.ToLower(err.Error())
+	return strings.Contains(m, "toomanyrequests") || strings.Contains(m, "rate limit")
+}
+
+// Pull pulls ref (name:tag or name@digest) and waits for it to finish. It
+// retries rate-limit errors with backoff and fails fast on anything else.
 func (c *Client) Pull(ctx context.Context, ref string) error {
+	err := c.pullOnce(ctx, ref)
+	for _, d := range pullBackoff {
+		if err == nil || !rateLimited(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(d):
+		}
+		err = c.pullOnce(ctx, ref)
+	}
+	return err
+}
+
+// pullOnce is one pull attempt. The engine streams JSON progress; an error
+// message in it fails the pull.
+func (c *Client) pullOnce(ctx context.Context, ref string) error {
 	name, tag := ref, ""
 	if i := strings.LastIndex(ref, "@"); i >= 0 {
 		name, tag = ref[:i], ref[i+1:]

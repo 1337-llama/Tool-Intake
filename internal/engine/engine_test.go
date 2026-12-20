@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func frame(stream byte, s string) []byte {
@@ -150,5 +151,42 @@ func TestPull(t *testing.T) {
 	}
 	if err := c.Pull(ctx, "missing:1"); err == nil || !strings.Contains(err.Error(), "manifest unknown") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// Verifies: registry rate limits are retried, other pull errors are not.
+func TestPullRetriesRateLimit(t *testing.T) {
+	old := pullBackoff
+	pullBackoff = []time.Duration{time.Millisecond, time.Millisecond}
+	defer func() { pullBackoff = old }()
+	calls := map[string]int{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1.44/images/create", func(w http.ResponseWriter, r *http.Request) {
+		img := r.URL.Query().Get("fromImage")
+		calls[img]++
+		switch {
+		case img == "limited" && calls[img] < 3:
+			w.WriteHeader(500)
+			w.Write([]byte(`{"message":"toomanyrequests: You have reached your unauthenticated pull rate limit."}`))
+		case img == "always":
+			w.WriteHeader(500)
+			w.Write([]byte(`{"message":"toomanyrequests: rate limit"}`))
+		case img == "denied":
+			w.WriteHeader(500)
+			w.Write([]byte(`{"message":"pull access denied"}`))
+		default:
+			w.Write([]byte(`{"status":"Done"}`))
+		}
+	})
+	c := fakeEngine(t, mux)
+	ctx := context.Background()
+	if err := c.Pull(ctx, "limited:1"); err != nil || calls["limited"] != 3 {
+		t.Fatalf("%v %d", err, calls["limited"])
+	}
+	if err := c.Pull(ctx, "always:1"); err == nil || calls["always"] != 3 {
+		t.Fatalf("%v %d", err, calls["always"])
+	}
+	if err := c.Pull(ctx, "denied:1"); err == nil || calls["denied"] != 1 {
+		t.Fatalf("%v %d", err, calls["denied"])
 	}
 }
